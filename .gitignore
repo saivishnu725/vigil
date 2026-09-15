@@ -1,0 +1,9 @@
+# built binaries
+/bin/
+
+# test coverage output
+*.out
+coverage.html
+
+# local secrets and environment files
+.env
