@@ -3,8 +3,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"os"
+	"time"
+
+	"github.com/saivishnu725/vigil/internal/check"
 )
 
 func main() {
@@ -15,6 +20,16 @@ func main() {
 }
 
 func run() error {
-	fmt.Println("vigil-probe: starting")
+	client := &http.Client{}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	res := check.HTTP(ctx, client, "https://svnu.in/")
+	if res.Err != nil {
+		fmt.Printf("%s DOWN after %v: %v\n", res.URL, res.Latency.Round(time.Millisecond), res.Err)
+		return nil
+	}
+	fmt.Printf("%s UP status=%d latency=%v\n", res.URL, res.StatusCode, res.Latency.Round(time.Millisecond))
 	return nil
 }
