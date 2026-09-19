@@ -1,4 +1,4 @@
-// "check" runs health checks agianst monitored targets
+// Package check runs health checks agianst monitored targets
 package check
 
 import (
@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// outcome of one check
+// Result is outcome of one check
 type Result struct {
 	URL        string
 	StatusCode int
@@ -16,7 +16,7 @@ type Result struct {
 	Err        error
 }
 
-// send a GET request to url and report what happened
+// HTTP sends a GET request to url and reports what happened
 func HTTP(ctx context.Context, client *http.Client, url string) Result {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

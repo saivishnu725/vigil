@@ -1,4 +1,4 @@
-// "vigil-probe" checks monitored targets from one region
+// Command vigil-probe checks monitored targets from one region
 // and reports the results
 package main
 
