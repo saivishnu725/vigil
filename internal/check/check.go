@@ -12,7 +12,7 @@ import (
 
 // Result is outcome of one check
 type Result struct {
-	URL        string
+	Target     string // what was checked: a URL, host:port or host name
 	StatusCode int
 	Latency    time.Duration
 	Err        error
@@ -47,7 +47,7 @@ func (r Rules) evaluate(res Result, body []byte) string {
 
 // HTTP sends a GET request to url and judges the response against rules.
 func HTTP(ctx context.Context, client *http.Client, url string, rules Rules) Result {
-	res := Result{URL: url}
+	res := Result{Target: url}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
