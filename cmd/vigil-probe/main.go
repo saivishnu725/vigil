@@ -25,9 +25,13 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	res := check.HTTP(ctx, client, "https://svnu.in/")
+	res := check.HTTP(ctx, client, "https://svnu.in/", check.Rules{})
 	if res.Err != nil {
 		fmt.Printf("%s DOWN after %v: %v\n", res.URL, res.Latency.Round(time.Millisecond), res.Err)
+		return nil
+	}
+	if !res.Healthy {
+		fmt.Printf("%s DOWN status=%d: %s\n", res.URL, res.StatusCode, res.Reason)
 		return nil
 	}
 	fmt.Printf("%s UP status=%d latency=%v\n", res.URL, res.StatusCode, res.Latency.Round(time.Millisecond))
