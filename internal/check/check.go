@@ -39,7 +39,14 @@ func (r Rules) evaluate(res Result, body []byte) string {
 		return fmt.Sprintf("status %d, want 2xx", res.StatusCode)
 	case r.Keyword != "" && !bytes.Contains(body, []byte(r.Keyword)):
 		return fmt.Sprintf("keyword %q not found", r.Keyword)
-	case r.MaxLatency != 0 && res.Latency > r.MaxLatency:
+	}
+	return r.evaluateLatency(res)
+}
+
+// evaluateLatency checks only the latency rule. Checks that have no status
+// code or body (TCP, DNS, ping) use it on its own.
+func (r Rules) evaluateLatency(res Result) string {
+	if r.MaxLatency != 0 && res.Latency > r.MaxLatency {
 		return fmt.Sprintf("latency %v exceeds %v", res.Latency.Round(time.Millisecond), r.MaxLatency)
 	}
 	return ""
