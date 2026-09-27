@@ -18,6 +18,7 @@ type Result struct {
 	Err        error
 	Healthy    bool
 	Reason     string // why it is unhealthy; empty when healthy
+	Attempts   int    // how many tries RunWithRetries made
 }
 
 // maxBodyBytes caps how much of a response body is read
