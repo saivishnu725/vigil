@@ -83,3 +83,14 @@ func TestRulesEvaluate(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPCertExpiry(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+
+	got := HTTP(t.Context(), srv.Client(), srv.URL, Rules{})
+	want := srv.Certificate().NotAfter
+	if !got.CertExpires.Equal(want) {
+		t.Errorf("CertExpires = %v, want %v", got.CertExpires, want)
+	}
+}

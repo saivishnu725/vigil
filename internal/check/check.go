@@ -19,6 +19,10 @@ type Result struct {
 	Healthy    bool
 	Reason     string // why it is unhealthy; empty when healthy
 	Attempts   int    // how many tries RunWithRetries made
+
+	// CertExpires is when the site's TLS certificate expires.
+	// It is only set for HTTPS checks.
+	CertExpires time.Time
 }
 
 // maxBodyBytes caps how much of a response body is read
@@ -71,6 +75,10 @@ func HTTP(ctx context.Context, client *http.Client, url string, rules Rules) Res
 		return res
 	}
 	defer resp.Body.Close()
+
+	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		res.CertExpires = resp.TLS.PeerCertificates[0].NotAfter
+	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	res.Latency = time.Since(start)
