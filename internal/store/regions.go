@@ -6,15 +6,16 @@ import (
 	"errors"
 	"time"
 
+	"github.com/saivishnu725/vigil/internal/api"
 	"github.com/saivishnu725/vigil/internal/auth"
 )
 
 // Region statuses. See the regions table in migrations/001_core.sql.
 const (
 	RegionWaiting = "waiting"
-	RegionPending = "pending"
-	RegionActive  = "active"
-	RegionRetired = "retired"
+	RegionPending = api.RegionPending
+	RegionActive  = api.RegionActive
+	RegionRetired = api.RegionRetired
 )
 
 // Region health, worked out from its heartbeats.

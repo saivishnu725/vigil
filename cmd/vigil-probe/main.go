@@ -1,17 +1,27 @@
 // Command vigil-probe checks monitored targets from one region
 // and reports the results
+//
+// First run, with the join code shown in the portal when the region was added:
+//
+//	vigil-probe -server https://vigil.example.com -join <code>
+//
+// The probe saves its key to -key-file, so later runs need only -server.
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
+	"syscall"
 	"time"
 
-	"github.com/saivishnu725/vigil/internal/check"
 	"github.com/saivishnu725/vigil/internal/probe"
 )
 
@@ -23,53 +33,55 @@ func main() {
 }
 
 func run() error {
-	kind := flag.String("kind", "http", "check kind: http, tcp, dns or ping")
-	target := flag.String("target", "", "what to check: a URL, host:port or host name")
-	interval := flag.Duration("interval", time.Minute, "how often to check")
-	status := flag.Int("status", 0, "expected HTTP status (0 means any 2xx)")
-	keyword := flag.String("keyword", "", "text that must appear in the response")
-	maxLatency := flag.Duration("max-latency", 0, "slowest acceptable response (0 means no limit)")
+	serverURL := flag.String("server", "", "vigil-server address, e.g. https://vigil.example.com")
+	joinCode := flag.String("join", "", "join code from the portal (first run only)")
+	keyFile := flag.String("key-file", "vigil-probe.key", "file that stores this region's key")
 	flag.Parse()
 
-	if *target == "" {
-		return fmt.Errorf("-target is required")
+	if *serverURL == "" {
+		return errors.New("-server is required")
 	}
 
-	// Stop cleanly on Ctrl+C.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
+	// Stop cleanly on Ctrl+C or when the service manager asks.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	job := probe.Job{
-		MonitorID: 1,
-		Interval:  *interval,
-		Spec: check.Spec{
-			Kind:   check.Kind(*kind),
-			Target: *target,
-			Rules: check.Rules{
-				ExpectedStatus: *status,
-				Keyword:        *keyword,
-				MaxLatency:     *maxLatency,
-			},
-		},
+	apiClient := &http.Client{Timeout: 30 * time.Second}
+	key, err := loadOrEnroll(ctx, *serverURL, *joinCode, *keyFile, apiClient, log)
+	if err != nil {
+		return err
 	}
 
-	scheduler := probe.NewScheduler(&http.Client{}, printResult)
-	scheduler.Set(ctx, []probe.Job{job})
-	fmt.Printf("checking %s every %v (Ctrl+C to stop)\n", *target, *interval)
-
-	<-ctx.Done()
+	client := probe.NewClient(*serverURL, key, apiClient)
+	agent := probe.NewAgent(client, &http.Client{}, log)
+	agent.Run(ctx)
 	return nil
 }
 
-// printResult prints one check result as a single line.
-func printResult(job probe.Job, at time.Time, res check.Result) {
-	latency := res.Latency.Round(time.Millisecond)
-	switch {
-	case res.Err != nil:
-		fmt.Printf("%s %s DOWN after %v (%d tries): %v\n", at.Format(time.TimeOnly), res.Target, latency, res.Attempts, res.Err)
-	case !res.Healthy:
-		fmt.Printf("%s %s DOWN (%d tries): %s\n", at.Format(time.TimeOnly), res.Target, res.Attempts, res.Reason)
-	default:
-		fmt.Printf("%s %s UP latency=%v\n", at.Format(time.TimeOnly), res.Target, latency)
+// loadOrEnroll reads the region key from keyFile. If there is no key file
+// yet it enrolls with joinCode and saves the new key.
+func loadOrEnroll(ctx context.Context, serverURL, joinCode, keyFile string, httpClient *http.Client, log *slog.Logger) (string, error) {
+	data, err := os.ReadFile(keyFile)
+	if err == nil {
+		return strings.TrimSpace(string(data)), nil
 	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+
+	if joinCode == "" {
+		return "", fmt.Errorf("no key in %s: run once with -join <code> from the portal", keyFile)
+	}
+	resp, err := probe.NewClient(serverURL, "", httpClient).Enroll(ctx, joinCode)
+	if err != nil {
+		return "", fmt.Errorf("enroll: %w", err)
+	}
+	// 0600: only this user may read the key.
+	if err := os.WriteFile(keyFile, []byte(resp.Key+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("save key: %w", err)
+	}
+	log.Info("enrolled; approve this region in the portal", "region", resp.Name, "key_file", keyFile)
+	return resp.Key, nil
 }

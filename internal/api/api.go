@@ -35,9 +35,16 @@ type HeartbeatRequest struct {
 	SelfHealthy bool `json:"self_healthy"`
 }
 
+// Region statuses a probe can see in a HeartbeatResponse.
+const (
+	RegionPending = "pending" // enrolled, waiting for approval in the portal
+	RegionActive  = "active"  // approved; results count
+	RegionRetired = "retired" // no longer used
+)
+
 // HeartbeatResponse tells the probe its region's status.
 type HeartbeatResponse struct {
-	Status string `json:"status"` // "pending", "active" or "retired"
+	Status string `json:"status"` // one of the Region* constants
 }
 
 // Monitor is one thing the probe must check.

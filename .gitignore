@@ -7,3 +7,9 @@ coverage.html
 
 # local secrets and environment files
 .env
+
+# local databases and probe keys
+*.db
+*.db-shm
+*.db-wal
+*.key
