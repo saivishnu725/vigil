@@ -7,14 +7,15 @@ import (
 	"time"
 
 	"github.com/saivishnu725/vigil/internal/check"
+	"github.com/saivishnu725/vigil/internal/vote"
 )
 
-// Monitor states.
+// Monitor states. The vote package explains each one.
 const (
-	StateUnknown  = "unknown"  // not enough results yet
-	StateUp       = "up"       // healthy everywhere
-	StateDegraded = "degraded" // some regions see a problem, but not enough to agree
-	StateDown     = "down"     // enough regions agree it is down
+	StateUnknown  = vote.Unknown
+	StateUp       = vote.Up
+	StateDegraded = vote.Degraded
+	StateDown     = vote.Down
 )
 
 // Monitor is one thing being watched, plus the state the voting gave it.

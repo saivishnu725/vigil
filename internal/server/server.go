@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -20,6 +21,11 @@ type Server struct {
 // New returns a Server that keeps its data in st.
 func New(st *store.Store, log *slog.Logger) *Server {
 	return &Server{store: st, log: log}
+}
+
+// Run runs the background jobs until ctx is cancelled.
+func (s *Server) Run(ctx context.Context) {
+	s.evaluateLoop(ctx)
 }
 
 // Handler returns the HTTP handler for every route.

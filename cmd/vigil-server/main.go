@@ -43,6 +43,7 @@ func run() error {
 	defer st.Close()
 
 	srv := server.New(st, log)
+	go srv.Run(ctx)
 	httpServer := &http.Server{
 		Addr:              *addr,
 		Handler:           srv.Handler(),
