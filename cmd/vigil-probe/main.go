@@ -36,6 +36,8 @@ func run() error {
 	serverURL := flag.String("server", "", "vigil-server address, e.g. https://vigil.example.com")
 	joinCode := flag.String("join", "", "join code from the portal (first run only)")
 	keyFile := flag.String("key-file", "vigil-probe.key", "file that stores this region's key")
+	canaries := flag.String("canaries", strings.Join(probe.DefaultCanaries, ","),
+		"comma-separated host:port list used to check this probe's own internet access")
 	flag.Parse()
 
 	if *serverURL == "" {
@@ -55,7 +57,7 @@ func run() error {
 	}
 
 	client := probe.NewClient(*serverURL, key, apiClient)
-	agent := probe.NewAgent(client, &http.Client{}, log)
+	agent := probe.NewAgent(client, &http.Client{}, strings.Split(*canaries, ","), log)
 	agent.Run(ctx)
 	return nil
 }

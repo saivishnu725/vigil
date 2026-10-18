@@ -26,6 +26,7 @@ const (
 type Agent struct {
 	client    *Client
 	scheduler *Scheduler
+	canaries  []string // addresses used to test this probe's own network
 	log       *slog.Logger
 
 	mu      sync.Mutex
@@ -33,9 +34,10 @@ type Agent struct {
 }
 
 // NewAgent returns an Agent that talks to the server through client and
-// runs HTTP checks with checkClient.
-func NewAgent(client *Client, checkClient *http.Client, log *slog.Logger) *Agent {
-	a := &Agent{client: client, log: log}
+// runs HTTP checks with checkClient. canaries are used to tell whether the
+// probe itself is online (see Online).
+func NewAgent(client *Client, checkClient *http.Client, canaries []string, log *slog.Logger) *Agent {
+	a := &Agent{client: client, canaries: canaries, log: log}
 	a.scheduler = NewScheduler(checkClient, a.addResult)
 	return a
 }
@@ -63,7 +65,11 @@ func (a *Agent) Run(ctx context.Context) {
 // sync sends a heartbeat and, once the region is approved, refreshes the
 // list of monitors to check.
 func (a *Agent) sync(ctx context.Context) {
-	status, err := a.client.Heartbeat(ctx, true)
+	selfHealthy := Online(ctx, a.canaries)
+	if !selfHealthy {
+		a.log.Warn("this probe cannot reach the internet; its failures will not vote")
+	}
+	status, err := a.client.Heartbeat(ctx, selfHealthy)
 	if err != nil {
 		a.log.Warn("heartbeat failed", "err", err)
 		return
@@ -87,7 +93,16 @@ func (a *Agent) sync(ctx context.Context) {
 }
 
 // addResult is the Scheduler's ReportFunc: it buffers a result for flush.
+//
+// A failure is first double-checked against the canaries. If the probe is
+// offline itself, the failure says nothing about the target and is dropped
+// so it cannot vote.
 func (a *Agent) addResult(job Job, at time.Time, res check.Result) {
+	if !res.Healthy && !Online(context.Background(), a.canaries) {
+		a.log.Warn("dropping failed check: this probe is offline", "target", res.Target)
+		return
+	}
+
 	reason := res.Reason
 	if res.Err != nil {
 		reason = res.Err.Error()
