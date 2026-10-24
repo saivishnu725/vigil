@@ -8,19 +8,22 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/saivishnu725/vigil/internal/alert"
 	"github.com/saivishnu725/vigil/internal/api"
 	"github.com/saivishnu725/vigil/internal/store"
 )
 
 // Server holds everything the HTTP handlers and background jobs need.
 type Server struct {
-	store *store.Store
-	log   *slog.Logger
+	store  *store.Store
+	sender *alert.Sender
+	log    *slog.Logger
 }
 
-// New returns a Server that keeps its data in st.
-func New(st *store.Store, log *slog.Logger) *Server {
-	return &Server{store: st, log: log}
+// New returns a Server that keeps its data in st and delivers alerts
+// through sender.
+func New(st *store.Store, sender *alert.Sender, log *slog.Logger) *Server {
+	return &Server{store: st, sender: sender, log: log}
 }
 
 // Run runs the background jobs until ctx is cancelled.

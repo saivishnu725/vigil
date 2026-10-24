@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/saivishnu725/vigil/internal/alert"
 	"github.com/saivishnu725/vigil/internal/api"
 	"github.com/saivishnu725/vigil/internal/check"
 	"github.com/saivishnu725/vigil/internal/store"
@@ -28,7 +29,9 @@ func newTestServer(t *testing.T) (*Server, int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(st, slog.New(slog.NewTextHandler(io.Discard, nil))), org
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sender := &alert.Sender{HTTP: http.DefaultClient, Mail: alert.LogMailer{Log: log}}
+	return New(st, sender, log), org
 }
 
 // call sends a JSON request to h and decodes the JSON response into out.

@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"time"
 )
 
@@ -106,7 +105,7 @@ func setMonitorChannels(ctx context.Context, tx *sql.Tx, monitorID int64, channe
 // monitorChannelIDs returns the IDs of the channels a monitor alerts.
 func (s *Store) monitorChannelIDs(ctx context.Context, monitorID int64) ([]int64, error) {
 	channels, err := s.MonitorChannels(ctx, monitorID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
+	if err != nil {
 		return nil, err
 	}
 	ids := make([]int64, 0, len(channels))

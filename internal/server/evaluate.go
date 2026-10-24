@@ -139,8 +139,15 @@ func (s *Server) evaluateMonitor(ctx context.Context, m store.Monitor, regions m
 	return s.store.SaveMonitorState(ctx, m)
 }
 
-// stateChanged is called once for every confirmed change of a monitor's state.
+// stateChanged is called once for every confirmed change of a monitor's
+// state, so each change sends exactly one alert.
 func (s *Server) stateChanged(ctx context.Context, m store.Monitor, oldState string) {
 	s.log.Info("monitor state changed", "monitor", m.Name, "from", oldState, "to", m.State,
 		"failing_regions", m.FailingRegions)
+
+	// The first state of a new monitor is not news.
+	if oldState == store.StateUnknown {
+		return
+	}
+	s.notifyMonitor(ctx, m, stateMessage(m, oldState, m.StateSince))
 }
