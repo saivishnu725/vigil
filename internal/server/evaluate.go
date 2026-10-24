@@ -149,5 +149,13 @@ func (s *Server) stateChanged(ctx context.Context, m store.Monitor, oldState str
 	if oldState == store.StateUnknown {
 		return
 	}
+	inMaintenance, err := s.store.InMaintenance(ctx, m.OrgID, m.ID, m.StateSince)
+	if err != nil {
+		s.log.Error("check maintenance", "err", err)
+	}
+	if inMaintenance {
+		s.log.Info("alert skipped: maintenance window", "monitor", m.Name)
+		return
+	}
 	s.notifyMonitor(ctx, m, stateMessage(m, oldState, m.StateSince))
 }
