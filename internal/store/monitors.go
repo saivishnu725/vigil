@@ -41,6 +41,9 @@ type Monitor struct {
 	AllRegions bool
 	RegionIDs  []int64
 
+	// Alert channels to notify when the state changes.
+	ChannelIDs []int64
+
 	Paused    bool
 	CreatedAt time.Time
 
@@ -73,7 +76,7 @@ const monitorColumns = `id, org_id, name, kind, target, interval_sec, timeout_ms
 	last_round, failing_regions`
 
 // scanMonitor reads one row selected with monitorColumns.
-// It does not load RegionIDs.
+// It does not load RegionIDs or ChannelIDs.
 func scanMonitor(row interface{ Scan(...any) error }) (Monitor, error) {
 	var m Monitor
 	var intervalSec, timeoutMS, maxLatencyMS, created, stateSince int64
@@ -93,7 +96,7 @@ func scanMonitor(row interface{ Scan(...any) error }) (Monitor, error) {
 }
 
 // queryMonitors runs a SELECT of monitorColumns and loads each monitor's
-// RegionIDs.
+// RegionIDs and ChannelIDs.
 func (s *Store) queryMonitors(ctx context.Context, query string, args ...any) ([]Monitor, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -113,9 +116,14 @@ func (s *Store) queryMonitors(ctx context.Context, query string, args ...any) ([
 		return nil, err
 	}
 
-	// Load region lists after closing rows, so only one query is open at a time.
+	// Load region and channel lists after closing rows, so only one query
+	// is open at a time.
 	for i := range monitors {
 		monitors[i].RegionIDs, err = s.monitorRegionIDs(ctx, monitors[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		monitors[i].ChannelIDs, err = s.monitorChannelIDs(ctx, monitors[i].ID)
 		if err != nil {
 			return nil, err
 		}
@@ -178,7 +186,10 @@ func (s *Store) CreateMonitor(ctx context.Context, m Monitor) (int64, error) {
 		if err != nil {
 			return err
 		}
-		return setMonitorRegions(ctx, tx, id, m.RegionIDs)
+		if err := setMonitorRegions(ctx, tx, id, m.RegionIDs); err != nil {
+			return err
+		}
+		return setMonitorChannels(ctx, tx, id, m.ChannelIDs)
 	})
 	return id, err
 }
@@ -200,7 +211,10 @@ func (s *Store) UpdateMonitor(ctx context.Context, m Monitor) error {
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		return setMonitorRegions(ctx, tx, m.ID, m.RegionIDs)
+		if err := setMonitorRegions(ctx, tx, m.ID, m.RegionIDs); err != nil {
+			return err
+		}
+		return setMonitorChannels(ctx, tx, m.ID, m.ChannelIDs)
 	})
 }
 
