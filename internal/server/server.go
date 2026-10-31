@@ -5,25 +5,52 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"html/template"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/saivishnu725/vigil/internal/alert"
 	"github.com/saivishnu725/vigil/internal/api"
 	"github.com/saivishnu725/vigil/internal/store"
 )
 
-// Server holds everything the HTTP handlers and background jobs need.
-type Server struct {
-	store  *store.Store
-	sender *alert.Sender
-	log    *slog.Logger
+// Config is everything New needs.
+type Config struct {
+	Store  *store.Store
+	Sender *alert.Sender
+	Log    *slog.Logger
+	// BaseURL is the address users open the portal at, e.g.
+	// "https://vigil.example.com". It is used in links sent by email.
+	BaseURL string
 }
 
-// New returns a Server that keeps its data in st and delivers alerts
-// through sender.
-func New(st *store.Store, sender *alert.Sender, log *slog.Logger) *Server {
-	return &Server{store: st, sender: sender, log: log}
+// Server holds everything the HTTP handlers and background jobs need.
+type Server struct {
+	store         *store.Store
+	sender        *alert.Sender
+	log           *slog.Logger
+	baseURL       string
+	secureCookies bool // true when the portal is served over HTTPS
+	templates     map[string]*template.Template
+}
+
+// New returns a Server built from cfg.
+func New(cfg Config) (*Server, error) {
+	templates, err := parseTemplates()
+	if err != nil {
+		return nil, err
+	}
+	baseURL := strings.TrimSuffix(cfg.BaseURL, "/")
+	return &Server{
+		store:         cfg.Store,
+		sender:        cfg.Sender,
+		log:           cfg.Log,
+		baseURL:       baseURL,
+		secureCookies: strings.HasPrefix(baseURL, "https://"),
+		templates:     templates,
+	}, nil
 }
 
 // Run runs the background jobs until ctx is cancelled.
@@ -35,7 +62,15 @@ func (s *Server) Run(ctx context.Context) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.probeRoutes(mux)
-	return mux
+	s.accountRoutes(mux)
+	s.dashboardRoutes(mux)
+
+	static, _ := fs.Sub(staticFiles, "static")
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+
+	// Refuse form posts that come from other websites (CSRF protection).
+	// Probes are not browsers and send no Origin header, so they pass.
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 // maxJSONBytes caps the size of a JSON request body.

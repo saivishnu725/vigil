@@ -29,6 +29,7 @@ func main() {
 func run() error {
 	addr := flag.String("addr", ":8080", "address to listen on")
 	dbPath := flag.String("db", "vigil.db", "path of the SQLite database file")
+	baseURL := flag.String("base-url", "http://localhost:8080", "address users open the portal at (used in emailed links)")
 	smtpHost := flag.String("smtp-host", "", "SMTP server for email; empty logs emails instead")
 	smtpPort := flag.String("smtp-port", "587", "SMTP server port")
 	smtpUser := flag.String("smtp-user", "", "SMTP user name (password: VIGIL_SMTP_PASSWORD)")
@@ -60,7 +61,10 @@ func run() error {
 	}
 	defer st.Close()
 
-	srv := server.New(st, sender, log)
+	srv, err := server.New(server.Config{Store: st, Sender: sender, Log: log, BaseURL: *baseURL})
+	if err != nil {
+		return err
+	}
 	go srv.Run(ctx)
 	httpServer := &http.Server{
 		Addr:              *addr,

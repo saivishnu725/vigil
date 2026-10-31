@@ -31,7 +31,11 @@ func newTestServer(t *testing.T) (*Server, int64) {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sender := &alert.Sender{HTTP: http.DefaultClient, Mail: alert.LogMailer{Log: log}}
-	return New(st, sender, log), org
+	srv, err := New(Config{Store: st, Sender: sender, Log: log, BaseURL: "http://vigil.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return srv, org
 }
 
 // call sends a JSON request to h and decodes the JSON response into out.

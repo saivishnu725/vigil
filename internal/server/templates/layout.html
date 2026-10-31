@@ -1,0 +1,27 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · vigil</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  {{if .User.ID}}
+  <header>
+    <a class="brand" href="/">vigil</a>
+    <nav>
+      <a href="/">Dashboard</a>
+    </nav>
+    <span class="muted">{{.User.Email}}</span>
+    <form class="inline" method="post" action="/logout"><button>Log out</button></form>
+  </header>
+  {{end}}
+  <main>
+    {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+    {{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
+    {{template "content" .}}
+  </main>
+</body>
+</html>
+{{end}}

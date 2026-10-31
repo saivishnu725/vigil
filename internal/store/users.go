@@ -63,6 +63,38 @@ func (s *Store) CreateUser(ctx context.Context, u User) (int64, error) {
 	return res.LastInsertId()
 }
 
+// SignUp creates a new org with its first user, the owner, in one step.
+func (s *Store) SignUp(ctx context.Context, orgName, email, passwordHash string) (User, error) {
+	var user User
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		now := time.Now().Unix()
+		res, err := tx.ExecContext(ctx, `INSERT INTO orgs (name, created_at) VALUES (?, ?)`, orgName, now)
+		if err != nil {
+			return err
+		}
+		orgID, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		res, err = tx.ExecContext(ctx,
+			`INSERT INTO users (org_id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)`,
+			orgID, strings.TrimSpace(email), passwordHash, RoleOwner, now)
+		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				return ErrEmailTaken
+			}
+			return err
+		}
+		userID, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		user = User{ID: userID, OrgID: orgID, Email: strings.TrimSpace(email), PasswordHash: passwordHash, Role: RoleOwner}
+		return nil
+	})
+	return user, err
+}
+
 // User returns the user with the given ID.
 func (s *Store) User(ctx context.Context, id int64) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = ?`, id))
