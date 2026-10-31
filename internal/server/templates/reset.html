@@ -1,0 +1,12 @@
+{{define "content"}}
+<div class="narrow box">
+  <h1>Choose a new password</h1>
+  <form method="post" action="/reset">
+    <input type="hidden" name="token" value="{{.Data.Token}}">
+    <label for="password">New password</label>
+    <input type="password" id="password" name="password" minlength="8" required>
+    <p class="hint">At least 8 characters.</p>
+    <div class="actions"><button class="primary">Save password</button></div>
+  </form>
+</div>
+{{end}}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -94,5 +95,40 @@ func TestCrossSiteFormPostIsRefused(t *testing.T) {
 	srv.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("status %d, want 403", rec.Code)
+	}
+}
+
+// fakeMailer remembers the last email instead of sending it.
+type fakeMailer struct {
+	to, subject, body string
+}
+
+func (m *fakeMailer) Send(ctx context.Context, to, subject, body string) error {
+	m.to, m.subject, m.body = to, subject, body
+	return nil
+}
+
+func TestPasswordReset(t *testing.T) {
+	srv, _ := newTestServer(t)
+	mailer := &fakeMailer{}
+	srv.sender.Mail = mailer
+	signUp(t, srv, "me@example.com")
+
+	b := &browser{t: t, h: srv.Handler()}
+	b.post("/forgot", url.Values{"email": {"me@example.com"}})
+	_, link, ok := strings.Cut(mailer.body, "/reset?token=")
+	if !ok {
+		t.Fatalf("no reset link in the email: %q", mailer.body)
+	}
+	token := strings.Fields(link)[0]
+
+	if rec := b.post("/reset", url.Values{"token": {token}, "password": {"brand-new-pass"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("reset: status %d", rec.Code)
+	}
+	if rec := b.post("/login", url.Values{"email": {"me@example.com"}, "password": {"brand-new-pass"}}); rec.Code != http.StatusSeeOther {
+		t.Errorf("log in with new password: status %d", rec.Code)
+	}
+	if rec := b.post("/reset", url.Values{"token": {token}, "password": {"another-pass"}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("reused link: status %d, want 400", rec.Code)
 	}
 }

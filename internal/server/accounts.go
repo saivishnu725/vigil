@@ -17,7 +17,14 @@ func (s *Server) accountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login", s.handleLoginForm)
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("POST /logout", s.handleLogout)
+	mux.HandleFunc("GET /forgot", s.handleForgotForm)
+	mux.HandleFunc("POST /forgot", s.handleForgot)
+	mux.HandleFunc("GET /reset", s.handleResetForm)
+	mux.HandleFunc("POST /reset", s.handleReset)
 }
+
+// resetLinkLife is how long a password reset link works.
+const resetLinkLife = time.Hour
 
 // signupForm holds what was typed into the sign-up form.
 type signupForm struct {
@@ -122,4 +129,77 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 func validEmail(email string) bool {
 	at := strings.Index(email, "@")
 	return at > 0 && at < len(email)-1 && !strings.ContainsAny(email, " \r\n")
+}
+
+func (s *Server) handleForgotForm(w http.ResponseWriter, r *http.Request) {
+	s.render(w, "forgot", page{Title: "Reset password"})
+}
+
+func (s *Server) handleForgot(w http.ResponseWriter, r *http.Request) {
+	email := strings.TrimSpace(r.FormValue("email"))
+	// Say the same thing whether or not the account exists.
+	const notice = "If that email has an account, a reset link is on its way."
+
+	user, err := s.store.UserByEmail(r.Context(), email)
+	if errors.Is(err, store.ErrNotFound) {
+		redirectNotice(w, r, "/login", notice)
+		return
+	}
+	if err != nil {
+		s.internalError(w, store.User{}, err)
+		return
+	}
+
+	token, err := s.store.CreatePasswordReset(r.Context(), user.ID, time.Now().Add(resetLinkLife))
+	if err != nil {
+		s.internalError(w, store.User{}, err)
+		return
+	}
+	link := s.baseURL + "/reset?token=" + token
+	body := "Someone asked to reset the password of your vigil account.\n\n" +
+		"Open this link within an hour to choose a new password:\n" + link + "\n\n" +
+		"If it was not you, ignore this email."
+	if err := s.sender.Mail.Send(r.Context(), user.Email, "Reset your vigil password", body); err != nil {
+		s.internalError(w, store.User{}, err)
+		return
+	}
+	redirectNotice(w, r, "/login", notice)
+}
+
+// resetForm holds the token of the reset link.
+type resetForm struct {
+	Token string
+}
+
+func (s *Server) handleResetForm(w http.ResponseWriter, r *http.Request) {
+	s.render(w, "reset", page{Title: "New password", Data: resetForm{Token: r.URL.Query().Get("token")}})
+}
+
+func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
+	form := resetForm{Token: r.FormValue("token")}
+	password := r.FormValue("password")
+	if len(password) < auth.MinPasswordLength {
+		s.renderStatus(w, http.StatusBadRequest, "reset", page{
+			Title: "New password", Error: "The password must be at least 8 characters.", Data: form,
+		})
+		return
+	}
+
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		s.internalError(w, store.User{}, err)
+		return
+	}
+	err = s.store.UsePasswordReset(r.Context(), form.Token, hash, time.Now())
+	if errors.Is(err, store.ErrNotFound) {
+		s.renderStatus(w, http.StatusBadRequest, "reset", page{
+			Title: "New password", Error: "This link has expired or was already used. Ask for a new one.", Data: form,
+		})
+		return
+	}
+	if err != nil {
+		s.internalError(w, store.User{}, err)
+		return
+	}
+	redirectNotice(w, r, "/login", "Password changed. Log in with your new password.")
 }

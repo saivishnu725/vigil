@@ -1,0 +1,12 @@
+{{define "content"}}
+<div class="narrow box">
+  <h1>Reset your password</h1>
+  <p>Enter your email and we will send you a link to choose a new password.</p>
+  <form method="post" action="/forgot">
+    <label for="email">Email</label>
+    <input type="email" id="email" name="email" required>
+    <div class="actions"><button class="primary">Send reset link</button></div>
+  </form>
+  <p><a href="/login">Back to log in</a></p>
+</div>
+{{end}}
