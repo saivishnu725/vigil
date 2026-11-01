@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$m := .Data.Monitor}}
+<h1>{{$m.Name}} {{template "state" $m}}</h1>
+<p class="muted">{{$m.Kind}} check of <code>{{$m.Target}}</code> every {{$m.Interval}}</p>
+{{if eq $m.State "down" "degraded"}}<p>Problem seen from: <strong>{{$m.FailingRegions}}</strong></p>{{end}}
+{{if not $m.StateSince.IsZero}}<p class="muted">In this state since {{when $m.StateSince}}.</p>{{end}}
+
+{{if .User.CanEdit}}
+<div class="actions">
+  <a class="button" href="/monitors/{{$m.ID}}/edit">Edit</a>
+  {{if $m.Paused}}
+  <form class="inline" method="post" action="/monitors/{{$m.ID}}/resume"><button>Resume</button></form>
+  {{else}}
+  <form class="inline" method="post" action="/monitors/{{$m.ID}}/pause"><button>Pause</button></form>
+  {{end}}
+  <form class="inline" method="post" action="/monitors/{{$m.ID}}/delete"
+        onsubmit="return confirm('Delete this monitor and all of its history?')"><button class="danger">Delete</button></form>
+</div>
+{{end}}
+
+<h2>Settings</h2>
+<table>
+  <tr><th>Healthy when</th><td>
+    {{if eq $m.Kind "http"}}status {{if $m.ExpectedStatus}}{{$m.ExpectedStatus}}{{else}}2xx{{end}}{{if $m.Keyword}}, page contains “{{$m.Keyword}}”{{end}}{{end}}
+    {{if eq $m.Kind "dns"}}it resolves{{if $m.Keyword}} to {{$m.Keyword}}{{end}}{{end}}
+    {{if eq $m.Kind "tcp"}}the port accepts connections{{end}}
+    {{if eq $m.Kind "ping"}}it answers ping{{end}}
+    {{if $m.MaxLatency}}, within {{$m.MaxLatency}}{{end}}
+  </td></tr>
+  <tr><th>Down when</th><td>{{if $m.Quorum}}{{$m.Quorum}} regions agree{{else}}a majority of regions agree{{end}}, {{$m.Confirmations}} checks in a row</td></tr>
+  <tr><th>Checked from</th><td>{{range $i, $r := .Data.Regions}}{{if $i}}, {{end}}{{$r.Name}}{{else}}<span class="muted">no active regions</span>{{end}}</td></tr>
+  <tr><th>Alerts go to</th><td>{{range $i, $c := .Data.Channels}}{{if $i}}, {{end}}{{$c.Name}}{{else}}<span class="muted">nowhere</span>{{end}}</td></tr>
+</table>
+{{end}}

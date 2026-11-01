@@ -1,0 +1,66 @@
+{{define "content"}}
+{{$m := .Data.Monitor}}
+<h1>{{.Title}}</h1>
+<form class="box" method="post" action="{{if .Data.IsNew}}/monitors{{else}}/monitors/{{$m.ID}}{{end}}">
+  <label for="name">Name</label>
+  <input type="text" id="name" name="name" value="{{$m.Name}}" placeholder="Home page" required>
+
+  <label for="kind">Check type</label>
+  <select id="kind" name="kind">
+    {{range .Data.Kinds}}<option value="{{.}}" {{if eq . $m.Kind}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <p class="hint">http: a web page · tcp: an open port · dns: a domain name lookup · ping: basic reachability</p>
+
+  <label for="target">What to check</label>
+  <input type="text" id="target" name="target" value="{{$m.Target}}" placeholder="https://example.com" required>
+  <p class="hint">A URL for http, host:port for tcp, a host name for dns and ping.</p>
+
+  <label for="interval">Check every</label>
+  <select id="interval" name="interval">
+    {{$current := seconds $m.Interval}}
+    {{range .Data.Intervals}}<option value="{{.}}" {{if eq (print .) (print $current)}}selected{{end}}>{{.}} seconds</option>{{end}}
+  </select>
+
+  <label for="timeout">Timeout (seconds)</label>
+  <input type="number" id="timeout" name="timeout" min="1" max="60" value="{{seconds $m.Timeout}}">
+
+  <h2>What counts as healthy</h2>
+  <label for="expected_status">Expected HTTP status (http only)</label>
+  <input type="number" id="expected_status" name="expected_status" min="0" max="599" value="{{$m.ExpectedStatus}}">
+  <p class="hint">0 accepts any 2xx status.</p>
+
+  <label for="keyword">Must contain</label>
+  <input type="text" id="keyword" name="keyword" value="{{$m.Keyword}}">
+  <p class="hint">http: a word or phrase that must be on the page. dns: an address the name must resolve to.</p>
+
+  <label for="max_latency">Slowest acceptable response (milliseconds)</label>
+  <input type="number" id="max_latency" name="max_latency" min="0" value="{{millis $m.MaxLatency}}">
+  <p class="hint">0 means no limit.</p>
+
+  <h2>When is it down?</h2>
+  <label for="quorum">Regions that must agree</label>
+  <input type="number" id="quorum" name="quorum" min="0" value="{{$m.Quorum}}">
+  <p class="hint">0 means a majority of the regions that reported. If fewer agree, the monitor is “degraded”.</p>
+
+  <label for="confirmations">Checks in a row before the state changes</label>
+  <input type="number" id="confirmations" name="confirmations" min="1" max="10" value="{{$m.Confirmations}}">
+  <p class="hint">Stops brief blips from flipping the state back and forth.</p>
+
+  <h2>Regions</h2>
+  <label class="inline"><input type="checkbox" name="all_regions" {{if $m.AllRegions}}checked{{end}}> Check from every region</label>
+  <p class="hint">Or untick that and pick regions:</p>
+  {{range .Data.Regions}}
+  <label class="inline"><input type="checkbox" name="regions" value="{{.ID}}" {{if contains $m.RegionIDs .ID}}checked{{end}}> {{.Name}}</label>
+  {{else}}<p class="muted">No regions yet. <a href="/regions">Add one</a>.</p>{{end}}
+
+  <h2>Alerts</h2>
+  {{range .Data.Channels}}
+  <label class="inline"><input type="checkbox" name="channels" value="{{.ID}}" {{if contains $m.ChannelIDs .ID}}checked{{end}}> {{.Name}} ({{.Kind}})</label>
+  {{else}}<p class="muted">No alert channels yet. <a href="/channels">Add one</a>.</p>{{end}}
+
+  <div class="actions">
+    <button class="primary">{{if .Data.IsNew}}Add monitor{{else}}Save{{end}}</button>
+    <a class="button" href="{{if .Data.IsNew}}/{{else}}/monitors/{{$m.ID}}{{end}}">Cancel</a>
+  </div>
+</form>
+{{end}}

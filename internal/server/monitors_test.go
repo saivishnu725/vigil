@@ -1,0 +1,68 @@
+package server
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// monitorValues is a valid monitor form.
+func monitorValues() url.Values {
+	return url.Values{
+		"name":          {"Home page"},
+		"kind":          {"http"},
+		"target":        {"https://example.com"},
+		"interval":      {"60"},
+		"timeout":       {"10"},
+		"confirmations": {"2"},
+		"all_regions":   {"on"},
+	}
+}
+
+func TestMonitorPages(t *testing.T) {
+	srv, _ := newTestServer(t)
+	b := signUp(t, srv, "me@example.com")
+
+	if rec := b.get("/monitors/new"); rec.Code != http.StatusOK {
+		t.Fatalf("new form: status %d\n%s", rec.Code, rec.Body)
+	}
+
+	bad := monitorValues()
+	bad.Set("target", "example.com") // no http:// or https://
+	if rec := b.post("/monitors", bad); rec.Code != http.StatusBadRequest {
+		t.Errorf("invalid target: status %d, want 400", rec.Code)
+	}
+
+	rec := b.post("/monitors", monitorValues())
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create: status %d\n%s", rec.Code, rec.Body)
+	}
+	path, _, _ := strings.Cut(rec.Header().Get("Location"), "?")
+
+	if rec := b.get(path); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Home page") {
+		t.Errorf("detail page: status %d", rec.Code)
+	}
+	if rec := b.get(path + "/edit"); rec.Code != http.StatusOK {
+		t.Errorf("edit form: status %d", rec.Code)
+	}
+	if rec := b.post(path+"/pause", nil); rec.Code != http.StatusSeeOther {
+		t.Errorf("pause: status %d", rec.Code)
+	}
+	if rec := b.get("/"); !strings.Contains(rec.Body.String(), "paused") {
+		t.Errorf("dashboard does not show the monitor as paused")
+	}
+
+	// Someone from another org cannot see it.
+	other := signUp(t, srv, "other@example.com")
+	if rec := other.get(path); rec.Code != http.StatusNotFound {
+		t.Errorf("other org: status %d, want 404", rec.Code)
+	}
+
+	if rec := b.post(path+"/delete", nil); rec.Code != http.StatusSeeOther {
+		t.Errorf("delete: status %d", rec.Code)
+	}
+	if rec := b.get(path); rec.Code != http.StatusNotFound {
+		t.Errorf("after delete: status %d, want 404", rec.Code)
+	}
+}

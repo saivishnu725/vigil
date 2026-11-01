@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -42,12 +43,17 @@ var templateFuncs = template.FuncMap{
 		}
 		return t.Local().Format("2 Jan 2006 15:04")
 	},
+	// seconds and millis show a duration as a plain number for form fields.
+	"seconds": func(d time.Duration) int64 { return int64(d / time.Second) },
+	"millis":  func(d time.Duration) int64 { return d.Milliseconds() },
+	// contains reports whether id is in ids, for ticking checkboxes.
+	"contains": func(ids []int64, id int64) bool { return slices.Contains(ids, id) },
 	// ago says how long ago t was, roughly.
 	"ago": func(t time.Time) string {
 		if t.IsZero() {
 			return "never"
 		}
-		return time.Since(t).Round(time.Second).String() + " ago"
+		return time.Since(t).Round(time.Minute).String() + " ago"
 	},
 }
 

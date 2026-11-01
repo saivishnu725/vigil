@@ -12,5 +12,10 @@ func (s *Server) dashboardRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, user store.User) {
-	s.render(w, "dashboard", s.pageFor(r, user, "Dashboard", nil))
+	monitors, err := s.store.Monitors(r.Context(), user.OrgID)
+	if err != nil {
+		s.internalError(w, user, err)
+		return
+	}
+	s.render(w, "dashboard", s.pageFor(r, user, "Dashboard", monitors))
 }
