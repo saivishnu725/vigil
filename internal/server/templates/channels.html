@@ -1,0 +1,40 @@
+{{define "content"}}
+<h1>Alert channels</h1>
+<p class="muted">Where alerts go. Each monitor chooses its own channels.</p>
+
+<table>
+  <tr><th>Name</th><th>Type</th><th>Destination</th><th></th></tr>
+  {{range .Data.Channels}}
+  <tr>
+    <td>{{.Name}}</td>
+    <td>{{.Kind}}</td>
+    <td><code>{{.Target}}</code></td>
+    <td>
+      {{if $.User.CanEdit}}
+      <form class="inline" method="post" action="/channels/{{.ID}}/test"><button>Send test</button></form>
+      <form class="inline" method="post" action="/channels/{{.ID}}/delete"
+            onsubmit="return confirm('Delete this alert channel?')"><button class="danger">Delete</button></form>
+      {{end}}
+    </td>
+  </tr>
+  {{else}}
+  <tr><td colspan="4" class="muted">No alert channels yet.</td></tr>
+  {{end}}
+</table>
+
+{{if .User.CanEdit}}
+<h2>Add a channel</h2>
+<form class="box" method="post" action="/channels">
+  <label for="name">Name</label>
+  <input type="text" id="name" name="name" value="{{.Data.Form.Name}}" placeholder="On-call email" required>
+  <label for="kind">Type</label>
+  <select id="kind" name="kind">
+    {{range .Data.Kinds}}<option value="{{.}}" {{if eq . $.Data.Form.Kind}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <label for="target">Destination</label>
+  <input type="text" id="target" name="target" value="{{.Data.Form.Target}}" required>
+  <p class="hint">email: an address · slack / discord: the channel's incoming webhook URL · webhook: any URL, which receives a JSON POST</p>
+  <div class="actions"><button class="primary">Add channel</button></div>
+</form>
+{{end}}
+{{end}}

@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	s.dashboardRoutes(mux)
 	s.monitorRoutes(mux)
 	s.regionRoutes(mux)
+	s.channelRoutes(mux)
 
 	static, _ := fs.Sub(staticFiles, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
