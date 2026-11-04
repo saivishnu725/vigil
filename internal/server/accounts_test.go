@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -131,4 +132,9 @@ func TestPasswordReset(t *testing.T) {
 	if rec := b.post("/reset", url.Values{"token": {token}, "password": {"another-pass"}}); rec.Code != http.StatusBadRequest {
 		t.Errorf("reused link: status %d, want 400", rec.Code)
 	}
+}
+
+// itoa formats an ID for a URL path.
+func itoa(id int64) string {
+	return strconv.FormatInt(id, 10)
 }

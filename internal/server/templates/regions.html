@@ -1,0 +1,46 @@
+{{define "content"}}
+<h1>Regions</h1>
+<p class="muted">Each region is one running <code>vigil-probe</code> that checks your monitors from its location.</p>
+
+{{if .Data.JoinCode}}
+<div class="notice">
+  <p><strong>{{.Data.NewRegion}}</strong> added. Start the probe in that location with:</p>
+  <p><code>vigil-probe -server {{.Data.ServerURL}} -join {{.Data.JoinCode}}</code></p>
+  <p>This code is shown only once and works only once. When the probe connects, approve it below.</p>
+</div>
+{{end}}
+
+<table>
+  <tr><th>Region</th><th>Status</th><th>Health</th><th>Last seen</th><th></th></tr>
+  {{range .Data.Regions}}
+  <tr>
+    <td>{{.Name}}</td>
+    <td>{{if eq .Status "waiting"}}waiting for the probe{{else if eq .Status "pending"}}waiting for approval{{else}}{{.Status}}{{end}}</td>
+    <td>{{if .Health}}<span class="state health-{{.Health}}">{{.Health}}</span>{{end}}</td>
+    <td>{{ago .LastSeen}}</td>
+    <td>
+      {{if $.User.CanEdit}}
+      {{if eq .Status "pending"}}
+      <form class="inline" method="post" action="/regions/{{.ID}}/approve"><button class="primary">Approve</button></form>
+      {{end}}
+      {{if ne .Status "retired"}}
+      <form class="inline" method="post" action="/regions/{{.ID}}/retire"
+            onsubmit="return confirm('Retire this region? Its results stop counting immediately.')"><button class="danger">Retire</button></form>
+      {{end}}
+      {{end}}
+    </td>
+  </tr>
+  {{else}}
+  <tr><td colspan="5" class="muted">No regions yet.</td></tr>
+  {{end}}
+</table>
+
+{{if .User.CanEdit}}
+<h2>Add a region</h2>
+<form class="box" method="post" action="/regions">
+  <label for="name">Name</label>
+  <input type="text" id="name" name="name" placeholder="Mumbai" required>
+  <div class="actions"><button class="primary">Add region</button></div>
+</form>
+{{end}}
+{{end}}
