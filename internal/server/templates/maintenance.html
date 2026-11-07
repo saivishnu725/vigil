@@ -1,0 +1,38 @@
+{{define "content"}}
+<h1>Maintenance windows</h1>
+<p class="muted">Monitors are still checked during a window, but no alerts are sent.</p>
+
+<table>
+  <tr><th>Monitor</th><th>From</th><th>Until</th><th>Note</th><th></th></tr>
+  {{range .Data.Windows}}
+  <tr>
+    <td>{{if .MonitorName}}{{.MonitorName}}{{else}}All monitors{{end}}{{if .Active}} <span class="state state-degraded">now</span>{{end}}</td>
+    <td>{{when .StartsAt}}</td>
+    <td>{{when .EndsAt}}</td>
+    <td>{{.Note}}</td>
+    <td>{{if $.User.CanEdit}}<form class="inline" method="post" action="/maintenance/{{.ID}}/delete"><button class="danger">Delete</button></form>{{end}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="5" class="muted">No upcoming maintenance.</td></tr>
+  {{end}}
+</table>
+
+{{if .User.CanEdit}}
+<h2>Schedule maintenance</h2>
+<form class="box" method="post" action="/maintenance">
+  <label for="monitor">Monitor</label>
+  <select id="monitor" name="monitor">
+    <option value="0">All monitors</option>
+    {{range .Data.Monitors}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+  </select>
+  <label for="starts">From</label>
+  <input type="datetime-local" id="starts" name="starts" required>
+  <label for="ends">Until</label>
+  <input type="datetime-local" id="ends" name="ends" required>
+  <p class="hint">Times are in the server's time zone ({{.Data.TimeZone}}).</p>
+  <label for="note">Note</label>
+  <input type="text" id="note" name="note" placeholder="Database upgrade">
+  <div class="actions"><button class="primary">Add window</button></div>
+</form>
+{{end}}
+{{end}}

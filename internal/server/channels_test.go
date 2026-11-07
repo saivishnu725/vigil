@@ -26,7 +26,8 @@ func TestChannelTestAlert(t *testing.T) {
 		t.Errorf("bad email: status %d, want 400", rec.Code)
 	}
 
-	channels, _ := srv.store.Channels(t.Context(), 2) // signUp created org 2
+	user, _ := srv.store.UserByEmail(t.Context(), "me@example.com")
+	channels, _ := srv.store.Channels(t.Context(), user.OrgID)
 	if len(channels) != 1 {
 		t.Fatalf("got %d channels, want 1", len(channels))
 	}
