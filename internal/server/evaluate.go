@@ -145,6 +145,10 @@ func (s *Server) stateChanged(ctx context.Context, m store.Monitor, oldState str
 	s.log.Info("monitor state changed", "monitor", m.Name, "from", oldState, "to", m.State,
 		"failing_regions", m.FailingRegions)
 
+	if err := s.store.RecordIncident(ctx, m.ID, m.State, m.FailingRegions, m.StateSince); err != nil {
+		s.log.Error("record incident", "monitor", m.Name, "err", err)
+	}
+
 	// The first state of a new monitor is not news.
 	if oldState == store.StateUnknown {
 		return
