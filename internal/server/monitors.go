@@ -128,9 +128,10 @@ func (s *Server) handleMonitorCreate(w http.ResponseWriter, r *http.Request, use
 
 // monitorPage is what the monitor detail template needs.
 type monitorPage struct {
-	Monitor  store.Monitor
-	Regions  []store.Region // the regions that check it
-	Channels []store.Channel
+	Monitor   store.Monitor
+	Regions   []store.Region // the regions that check it
+	Channels  []store.Channel
+	Incidents []store.Incident
 }
 
 func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user store.User) {
@@ -157,7 +158,13 @@ func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user 
 		return
 	}
 
-	data := monitorPage{Monitor: m, Regions: regions, Channels: channels}
+	incidents, err := s.store.MonitorIncidents(ctx, m.ID, 10)
+	if err != nil {
+		s.internalError(w, user, err)
+		return
+	}
+
+	data := monitorPage{Monitor: m, Regions: regions, Channels: channels, Incidents: incidents}
 	s.render(w, "monitor", s.pageFor(r, user, m.Name, data))
 }
 

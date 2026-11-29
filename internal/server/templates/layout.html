@@ -12,6 +12,7 @@
     <a class="brand" href="/">vigil</a>
     <nav>
       <a href="/">Dashboard</a>
+      <a href="/incidents">Incidents</a>
       <a href="/regions">Regions</a>
       <a href="/channels">Alerts</a>
       <a href="/maintenance">Maintenance</a>
@@ -31,3 +32,22 @@
 
 {{/* state shows a monitor's state as a coloured word. */}}
 {{define "state"}}{{if .Paused}}<span class="state state-paused">paused</span>{{else}}<span class="state state-{{.State}}">{{.State}}</span>{{end}}{{end}}
+
+{{/* incident_table lists incidents; it is given a []store.Incident. */}}
+{{define "incident_table"}}
+<table>
+  <tr><th>Monitor</th><th>Worst state</th><th>Started</th><th>Ended</th><th>Lasted</th><th>Seen from</th></tr>
+  {{range .}}
+  <tr>
+    <td><a href="/monitors/{{.MonitorID}}">{{.MonitorName}}</a></td>
+    <td><span class="state state-{{.State}}">{{.State}}</span></td>
+    <td>{{when .StartedAt}}</td>
+    <td>{{if .Open}}<strong>ongoing</strong>{{else}}{{when .EndedAt}}{{end}}</td>
+    <td>{{duration .}}</td>
+    <td>{{.Regions}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="6" class="muted">No incidents.</td></tr>
+  {{end}}
+</table>
+{{end}}

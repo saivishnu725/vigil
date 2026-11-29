@@ -48,6 +48,8 @@ var templateFuncs = template.FuncMap{
 	"millis":  func(d time.Duration) int64 { return d.Milliseconds() },
 	// contains reports whether id is in ids, for ticking checkboxes.
 	"contains": func(ids []int64, id int64) bool { return slices.Contains(ids, id) },
+	// duration says how long an incident lasted (so far).
+	"duration": func(i store.Incident) string { return i.Duration(time.Now()).String() },
 	// ago says how long ago t was, roughly.
 	"ago": func(t time.Time) string {
 		if t.IsZero() {

@@ -65,6 +65,7 @@ func (s *Server) Handler() http.Handler {
 	s.accountRoutes(mux)
 	s.dashboardRoutes(mux)
 	s.monitorRoutes(mux)
+	s.incidentRoutes(mux)
 	s.regionRoutes(mux)
 	s.channelRoutes(mux)
 	s.maintenanceRoutes(mux)

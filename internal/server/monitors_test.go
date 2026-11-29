@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // monitorValues is a valid monitor form.
@@ -64,5 +65,23 @@ func TestMonitorPages(t *testing.T) {
 	}
 	if rec := b.get(path); rec.Code != http.StatusNotFound {
 		t.Errorf("after delete: status %d, want 404", rec.Code)
+	}
+}
+
+func TestIncidentPages(t *testing.T) {
+	srv, _ := newTestServer(t)
+	b := signUp(t, srv, "me@example.com")
+	rec := b.post("/monitors", monitorValues())
+	path, _, _ := strings.Cut(rec.Header().Get("Location"), "?")
+
+	user, _ := srv.store.UserByEmail(t.Context(), "me@example.com")
+	monitors, _ := srv.store.Monitors(t.Context(), user.OrgID)
+	srv.store.RecordIncident(t.Context(), monitors[0].ID, "down", "Mumbai, Ohio", time.Now())
+
+	for _, page := range []string{"/incidents", path} {
+		rec := b.get(page)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Mumbai, Ohio") || !strings.Contains(rec.Body.String(), "ongoing") {
+			t.Errorf("%s: status %d, incident not shown", page, rec.Code)
+		}
 	}
 }

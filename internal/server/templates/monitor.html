@@ -18,6 +18,9 @@
 </div>
 {{end}}
 
+<h2>Recent incidents</h2>
+{{template "incident_table" .Data.Incidents}}
+
 <h2>Settings</h2>
 <table>
   <tr><th>Healthy when</th><td>
