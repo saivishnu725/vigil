@@ -33,7 +33,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	// foreign_keys: enforce REFERENCES and ON DELETE CASCADE.
 	// busy_timeout: wait up to 5s for another writer instead of failing.
 	// journal_mode(WAL): readers do not block the writer.
-	dsn := path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	// _txlock=immediate: a transaction takes the write lock when it starts,
+	// so two transactions never deadlock trying to upgrade from reading.
+	dsn := path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
