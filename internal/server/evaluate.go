@@ -21,22 +21,6 @@ const (
 	probeDelay = 2*2*time.Second + 5*time.Second + 10*time.Second
 )
 
-// evaluateLoop closes finished rounds every evaluateEvery until ctx ends.
-func (s *Server) evaluateLoop(ctx context.Context) {
-	ticker := time.NewTicker(evaluateEvery)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ticker.C:
-			if err := s.evaluateAll(ctx, time.Now()); err != nil {
-				s.log.Error("evaluate rounds", "err", err)
-			}
-		case <-ctx.Done():
-			return
-		}
-	}
-}
-
 // evaluateAll evaluates every unpaused monitor.
 func (s *Server) evaluateAll(ctx context.Context, now time.Time) error {
 	monitors, err := s.store.UnpausedMonitors(ctx)
@@ -117,6 +101,10 @@ func (s *Server) evaluateMonitor(ctx context.Context, m store.Monitor, regions m
 		}
 
 		outcome := vote.Decide(votes, m.Quorum)
+		roundStart := time.Unix(round*int64(m.Interval/time.Second), 0)
+		if err := s.store.AddRoundSummary(ctx, m.ID, roundStart, outcome.State); err != nil {
+			return err
+		}
 		oldState := m.State
 		status, changed := vote.Confirm(vote.Status{
 			State:   m.State,

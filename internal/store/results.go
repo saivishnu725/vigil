@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -30,15 +31,24 @@ func Round(at time.Time, interval time.Duration) int64 {
 
 // AddResult saves a result. A second result from the same region for the
 // same round is ignored, so a probe that sends twice cannot vote twice.
+// The response time of a healthy result is also added to the hourly summary.
 func (s *Store) AddResult(ctx context.Context, r Result) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO results (monitor_id, region_id, round, checked_at, healthy, latency_ms,
-			status_code, reason, attempts)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (monitor_id, region_id, round) DO NOTHING`,
-		r.MonitorID, r.RegionID, r.Round, unix(r.CheckedAt), r.Healthy, r.Latency.Milliseconds(),
-		r.StatusCode, r.Reason, r.Attempts)
-	return err
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO results (monitor_id, region_id, round, checked_at, healthy, latency_ms,
+				status_code, reason, attempts)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (monitor_id, region_id, round) DO NOTHING`,
+			r.MonitorID, r.RegionID, r.Round, unix(r.CheckedAt), r.Healthy, r.Latency.Milliseconds(),
+			r.StatusCode, r.Reason, r.Attempts)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 || !r.Healthy {
+			return nil // a duplicate, or a failure whose time means nothing
+		}
+		return addLatencySample(ctx, tx, r)
+	})
 }
 
 // RoundResults returns every result saved for one round of a monitor.

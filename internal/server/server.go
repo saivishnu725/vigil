@@ -3,7 +3,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"html/template"
 	"io/fs"
@@ -51,11 +50,6 @@ func New(cfg Config) (*Server, error) {
 		secureCookies: strings.HasPrefix(baseURL, "https://"),
 		templates:     templates,
 	}, nil
-}
-
-// Run runs the background jobs until ctx is cancelled.
-func (s *Server) Run(ctx context.Context) {
-	s.evaluateLoop(ctx)
 }
 
 // Handler returns the HTTP handler for every route.
