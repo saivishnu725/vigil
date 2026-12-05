@@ -24,6 +24,21 @@
   <tr><td>{{.Data.Uptime.Day}}</td><td>{{.Data.Uptime.Week}}</td><td>{{.Data.Uptime.Month}}</td><td>{{.Data.Uptime.Year}}</td></tr>
 </table>
 
+<h2>Response time by region</h2>
+<p><a href="?window=1d">Last day</a> · <a href="?window=7d">Last week</a></p>
+{{with .Data.Chart}}
+{{if .Series}}
+<div class="box">
+  <svg viewBox="0 0 {{.Width}} {{.Height}}" width="100%" role="img" aria-label="Response time by region">
+    <line x1="0" y1="{{.Height}}" x2="{{.Width}}" y2="{{.Height}}" stroke="#d0d7de"/>
+    {{range .Series}}<polyline fill="none" stroke="{{.Color}}" stroke-width="2" points="{{.Points}}"/>{{end}}
+  </svg>
+  <p class="hint">Top of the chart: {{.Max}}. Hourly averages of healthy checks.</p>
+  <p>{{range .Series}}<span style="color: {{.Color}}">■</span> {{.Region}} (average {{.Average}}) &nbsp; {{end}}</p>
+</div>
+{{else}}<p class="muted">No response times yet.</p>{{end}}
+{{end}}
+
 <h2>Recent incidents</h2>
 {{template "incident_table" .Data.Incidents}}
 

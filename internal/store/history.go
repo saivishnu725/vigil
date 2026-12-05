@@ -72,3 +72,37 @@ func (s *Store) Uptime(ctx context.Context, monitorID int64, since time.Time) (p
 	}
 	return 100 * float64(available.Int64) / float64(rounds.Int64), true, nil
 }
+
+// LatencyPoint is one region's average response time over one hour.
+type LatencyPoint struct {
+	RegionID int64
+	Hour     time.Time
+	Average  time.Duration
+	Max      time.Duration
+}
+
+// LatencyHistory returns a monitor's hourly response times since since,
+// oldest first.
+func (s *Store) LatencyHistory(ctx context.Context, monitorID int64, since time.Time) ([]LatencyPoint, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT region_id, hour, total_ms / samples, max_ms FROM latency_hourly
+		 WHERE monitor_id = ? AND hour >= ? ORDER BY hour, region_id`, monitorID, hourOf(since))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var points []LatencyPoint
+	for rows.Next() {
+		var p LatencyPoint
+		var hour, avgMS, maxMS int64
+		if err := rows.Scan(&p.RegionID, &hour, &avgMS, &maxMS); err != nil {
+			return nil, err
+		}
+		p.Hour = fromUnix(hour)
+		p.Average = time.Duration(avgMS) * time.Millisecond
+		p.Max = time.Duration(maxMS) * time.Millisecond
+		points = append(points, p)
+	}
+	return points, rows.Err()
+}
