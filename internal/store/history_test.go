@@ -28,3 +28,27 @@ func TestPruneKeepsSummaries(t *testing.T) {
 		t.Errorf("summaries after prune: rounds = %d, samples = %d, want 1 and 1", rounds, samples)
 	}
 }
+
+func TestUptime(t *testing.T) {
+	s := openTest(t)
+	ctx := t.Context()
+	org := newOrg(t, s)
+	m := newMonitor(t, s, Monitor{OrgID: org, Name: "site", AllRegions: true})
+	now := time.Now()
+
+	if _, ok, _ := s.Uptime(ctx, m.ID, now.Add(-time.Hour)); ok {
+		t.Error("no data: ok = true, want false")
+	}
+
+	// 2 up, 1 degraded, 1 down in the last hour: 3 of 4 available.
+	for _, state := range []string{StateUp, StateUp, StateDegraded, StateDown} {
+		s.AddRoundSummary(ctx, m.ID, now, state)
+	}
+	// A down round long ago, outside a 1-day window.
+	s.AddRoundSummary(ctx, m.ID, now.Add(-48*time.Hour), StateDown)
+
+	got, ok, err := s.Uptime(ctx, m.ID, now.Add(-24*time.Hour))
+	if err != nil || !ok || got != 75 {
+		t.Errorf("Uptime = %v, %v, %v, want 75, true, nil", got, ok, err)
+	}
+}

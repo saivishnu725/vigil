@@ -3,11 +3,12 @@
 {{if .User.CanEdit}}<p><a class="button" href="/monitors/new">Add a monitor</a></p>{{end}}
 {{if .Data}}
 <table>
-  <tr><th>Status</th><th>Monitor</th><th>Since</th><th>Problem seen from</th></tr>
+  <tr><th>Status</th><th>Monitor</th><th>Uptime (24h)</th><th>Since</th><th>Problem seen from</th></tr>
   {{range .Data}}
   <tr>
-    <td>{{template "state" .}}</td>
+    <td>{{template "state" .Monitor}}</td>
     <td><a href="/monitors/{{.ID}}">{{.Name}}</a><br><span class="muted">{{.Target}}</span></td>
+    <td>{{.Uptime}}</td>
     <td>{{if .StateSince.IsZero}}—{{else}}{{ago .StateSince}}{{end}}</td>
     <td>{{.FailingRegions}}</td>
   </tr>

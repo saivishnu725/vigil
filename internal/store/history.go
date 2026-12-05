@@ -58,3 +58,17 @@ func (s *Store) PruneResults(ctx context.Context, before time.Time) (int64, erro
 	}
 	return res.RowsAffected()
 }
+
+// Uptime returns the share of a monitor's rounds since since that were up
+// or degraded, as a percentage. Degraded counts as available: most regions
+// could still reach it. ok is false when there are no rounds to count.
+func (s *Store) Uptime(ctx context.Context, monitorID int64, since time.Time) (percent float64, ok bool, err error) {
+	var rounds, available sql.NullInt64
+	err = s.db.QueryRowContext(ctx,
+		`SELECT sum(rounds), sum(up + degraded) FROM uptime_hourly WHERE monitor_id = ? AND hour >= ?`,
+		monitorID, hourOf(since)).Scan(&rounds, &available)
+	if err != nil || rounds.Int64 == 0 {
+		return 0, false, err
+	}
+	return 100 * float64(available.Int64) / float64(rounds.Int64), true, nil
+}

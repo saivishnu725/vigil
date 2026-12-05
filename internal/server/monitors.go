@@ -132,6 +132,7 @@ type monitorPage struct {
 	Regions   []store.Region // the regions that check it
 	Channels  []store.Channel
 	Incidents []store.Incident
+	Uptime    uptimeSummary
 }
 
 func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user store.User) {
@@ -164,7 +165,13 @@ func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user 
 		return
 	}
 
-	data := monitorPage{Monitor: m, Regions: regions, Channels: channels, Incidents: incidents}
+	data := monitorPage{
+		Monitor:   m,
+		Regions:   regions,
+		Channels:  channels,
+		Incidents: incidents,
+		Uptime:    s.uptimeSummaryFor(ctx, m.ID),
+	}
 	s.render(w, "monitor", s.pageFor(r, user, m.Name, data))
 }
 
