@@ -17,6 +17,7 @@ func (s *Server) Run(ctx context.Context) {
 	wg.Go(func() { s.every(ctx, evaluateEvery, "evaluate rounds", s.evaluateAll) })
 	wg.Go(func() { s.every(ctx, cleanupEvery, "clean up", s.cleanup) })
 	wg.Go(func() { s.every(ctx, certCheckEvery, "check certificates", s.checkCertificates) })
+	wg.Go(func() { s.every(ctx, regionCheckEvery, "check regions", s.checkRegions) })
 	wg.Wait()
 }
 

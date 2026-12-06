@@ -37,6 +37,9 @@ type Region struct {
 	LastSeen    time.Time
 	SelfHealthy bool
 	CreatedAt   time.Time
+	// OfflineAlerted is true once an "offline" alert was sent, until the
+	// region is back.
+	OfflineAlerted bool
 }
 
 // Health says whether the region is online, unhealthy or offline at now.
@@ -51,13 +54,13 @@ func (r Region) Health(now time.Time) string {
 	}
 }
 
-const regionColumns = `id, org_id, name, status, last_seen_at, self_healthy, created_at`
+const regionColumns = `id, org_id, name, status, last_seen_at, self_healthy, created_at, offline_alerted`
 
 // scanRegion reads one row selected with regionColumns.
 func scanRegion(row interface{ Scan(...any) error }) (Region, error) {
 	var r Region
 	var lastSeen, created int64
-	err := row.Scan(&r.ID, &r.OrgID, &r.Name, &r.Status, &lastSeen, &r.SelfHealthy, &created)
+	err := row.Scan(&r.ID, &r.OrgID, &r.Name, &r.Status, &lastSeen, &r.SelfHealthy, &created, &r.OfflineAlerted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Region{}, ErrNotFound
 	}
@@ -168,5 +171,31 @@ func (s *Store) setRegionStatus(ctx context.Context, orgID, id int64, from, to s
 func (s *Store) TouchRegion(ctx context.Context, id int64, selfHealthy bool, now time.Time) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE regions SET last_seen_at = ?, self_healthy = ? WHERE id = ?`, unix(now), selfHealthy, id)
+	return err
+}
+
+// ActiveRegions lists the active regions of every org.
+func (s *Store) ActiveRegions(ctx context.Context) ([]Region, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+regionColumns+` FROM regions WHERE status = ? ORDER BY id`, RegionActive)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var regions []Region
+	for rows.Next() {
+		r, err := scanRegion(rows)
+		if err != nil {
+			return nil, err
+		}
+		regions = append(regions, r)
+	}
+	return regions, rows.Err()
+}
+
+// SetRegionOfflineAlerted records whether an "offline" alert is outstanding.
+func (s *Store) SetRegionOfflineAlerted(ctx context.Context, id int64, alerted bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE regions SET offline_alerted = ? WHERE id = ?`, alerted, id)
 	return err
 }
