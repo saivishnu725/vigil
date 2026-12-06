@@ -54,6 +54,10 @@ type Monitor struct {
 	PendingCount   int    // how many rounds in a row saw PendingState
 	LastRound      int64  // the last round that was counted
 	FailingRegions string // names of the regions that saw the problem
+
+	// TLS certificate of an HTTPS monitor.
+	CertExpires    time.Time // zero when unknown
+	CertWarnedDays int       // smallest "days left" warning sent; 0 for none
 }
 
 // Spec returns what a probe needs to check the monitor.
@@ -73,17 +77,17 @@ func (m Monitor) Spec() check.Spec {
 const monitorColumns = `id, org_id, name, kind, target, interval_sec, timeout_ms,
 	expected_status, keyword, max_latency_ms, quorum, confirmations, all_regions,
 	paused, created_at, state, state_since, pending_state, pending_count,
-	last_round, failing_regions`
+	last_round, failing_regions, cert_expires_at, cert_warned_days`
 
 // scanMonitor reads one row selected with monitorColumns.
 // It does not load RegionIDs or ChannelIDs.
 func scanMonitor(row interface{ Scan(...any) error }) (Monitor, error) {
 	var m Monitor
-	var intervalSec, timeoutMS, maxLatencyMS, created, stateSince int64
+	var intervalSec, timeoutMS, maxLatencyMS, created, stateSince, certExpires int64
 	err := row.Scan(&m.ID, &m.OrgID, &m.Name, &m.Kind, &m.Target, &intervalSec, &timeoutMS,
 		&m.ExpectedStatus, &m.Keyword, &maxLatencyMS, &m.Quorum, &m.Confirmations, &m.AllRegions,
 		&m.Paused, &created, &m.State, &stateSince, &m.PendingState, &m.PendingCount,
-		&m.LastRound, &m.FailingRegions)
+		&m.LastRound, &m.FailingRegions, &certExpires, &m.CertWarnedDays)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Monitor{}, ErrNotFound
 	}
@@ -92,6 +96,7 @@ func scanMonitor(row interface{ Scan(...any) error }) (Monitor, error) {
 	m.MaxLatency = time.Duration(maxLatencyMS) * time.Millisecond
 	m.CreatedAt = fromUnix(created)
 	m.StateSince = fromUnix(stateSince)
+	m.CertExpires = fromUnix(certExpires)
 	return m, err
 }
 
@@ -300,4 +305,19 @@ func (m Monitor) Checks(regionID int64) bool {
 		}
 	}
 	return false
+}
+
+// SetCertExpiry records when a monitor's TLS certificate expires.
+func (s *Store) SetCertExpiry(ctx context.Context, monitorID int64, expires time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE monitors SET cert_expires_at = ? WHERE id = ?`, unix(expires), monitorID)
+	return err
+}
+
+// SetCertWarned records the smallest "days left" warning sent for a
+// monitor's certificate; 0 starts over after the certificate was renewed.
+func (s *Store) SetCertWarned(ctx context.Context, monitorID int64, days int) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE monitors SET cert_warned_days = ? WHERE id = ?`, days, monitorID)
+	return err
 }

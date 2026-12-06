@@ -162,6 +162,11 @@ func (s *Server) handleResults(w http.ResponseWriter, r *http.Request, region st
 			writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
+		if !res.CertExpires.IsZero() && !res.CertExpires.Equal(m.CertExpires) {
+			if err := s.store.SetCertExpiry(ctx, m.ID, res.CertExpires); err != nil {
+				s.log.Error("save certificate expiry", "err", err)
+			}
+		}
 	}
 	writeJSON(w, http.StatusAccepted, struct{}{})
 }

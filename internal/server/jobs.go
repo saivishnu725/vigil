@@ -16,6 +16,7 @@ func (s *Server) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Go(func() { s.every(ctx, evaluateEvery, "evaluate rounds", s.evaluateAll) })
 	wg.Go(func() { s.every(ctx, cleanupEvery, "clean up", s.cleanup) })
+	wg.Go(func() { s.every(ctx, certCheckEvery, "check certificates", s.checkCertificates) })
 	wg.Wait()
 }
 
