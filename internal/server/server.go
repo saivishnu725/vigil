@@ -23,6 +23,9 @@ type Config struct {
 	// BaseURL is the address users open the portal at, e.g.
 	// "https://vigil.example.com". It is used in links sent by email.
 	BaseURL string
+	// HeartbeatURL, if set, is fetched every minute to tell an outside
+	// "dead man's switch" service that vigil-server is alive.
+	HeartbeatURL string
 }
 
 // Server holds everything the HTTP handlers and background jobs need.
@@ -32,6 +35,7 @@ type Server struct {
 	log           *slog.Logger
 	baseURL       string
 	secureCookies bool // true when the portal is served over HTTPS
+	heartbeatURL  string
 	templates     map[string]*template.Template
 }
 
@@ -48,6 +52,7 @@ func New(cfg Config) (*Server, error) {
 		log:           cfg.Log,
 		baseURL:       baseURL,
 		secureCookies: strings.HasPrefix(baseURL, "https://"),
+		heartbeatURL:  cfg.HeartbeatURL,
 		templates:     templates,
 	}, nil
 }
@@ -63,6 +68,7 @@ func (s *Server) Handler() http.Handler {
 	s.regionRoutes(mux)
 	s.channelRoutes(mux)
 	s.maintenanceRoutes(mux)
+	mux.HandleFunc("GET /healthz", s.handleHealth)
 
 	static, _ := fs.Sub(staticFiles, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
