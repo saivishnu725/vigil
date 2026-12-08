@@ -40,3 +40,34 @@ be seen "confirmations" rounds in a row (default 2) before it sticks.
 before a failure is reported the probe dials a few public resolvers
 (1.1.1.1, 8.8.8.8, 9.9.9.9 on port 443). if none answer the probe itself is
 offline, so the failure is dropped and the heartbeat says "unhealthy".
+
+008: alerts
+
+one alert per confirmed state change (never per check). the first state of
+a new monitor sends nothing. email goes through SMTP (password from
+VIGIL_SMTP_PASSWORD); without -smtp-host emails are only logged. slack and
+discord use incoming webhooks; "webhook" POSTs the alert.Message as JSON.
+during a maintenance window states and incidents are still recorded, only
+the alerts are skipped.
+
+009: portal
+
+server-rendered html/template pages, no JavaScript framework. sessions are
+random tokens in an HttpOnly cookie (only the hash is stored). passwords use
+bcrypt. CSRF protection is net/http's CrossOriginProtection. every user
+belongs to one org; roles are owner, editor and viewer.
+
+010: history
+
+raw results are kept 7 days. every decided round is counted in
+uptime_hourly and every healthy response time in latency_hourly; those are
+kept forever, so long-term uptime survives the pruning. uptime counts
+degraded rounds as available.
+
+011: watching vigil itself
+
+the server cannot report its own death, so: -heartbeat-url pings an outside
+dead man's switch every minute, /healthz answers load balancers, and each
+probe can alert a chat/webhook URL directly (-fallback-url) when the server
+is unreachable for 5 minutes. offline regions alert every channel of the
+org, separately from monitor alerts.
