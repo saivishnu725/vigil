@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/saivishnu725/vigil/internal/alert"
 	"github.com/saivishnu725/vigil/internal/api"
 	"github.com/saivishnu725/vigil/internal/check"
 )
@@ -19,6 +20,9 @@ const (
 	flushEvery = 5 * time.Second
 	// maxPending caps the results kept while the server is unreachable.
 	maxPending = 5000
+	// serverDownAfter is how long the server may be unreachable before the
+	// fallback alert is sent.
+	serverDownAfter = 5 * time.Minute
 )
 
 // Agent connects a Scheduler to vigil-server: it fetches the monitors to
@@ -31,15 +35,32 @@ type Agent struct {
 
 	mu      sync.Mutex
 	pending []api.Result // results not yet sent
+
+	// Fallback alert for when vigil-server itself is unreachable.
+	fallback       *alert.Sender
+	fallbackKind   string // alert.KindSlack, KindDiscord or KindWebhook
+	fallbackTarget string // webhook URL
+	lastContact    time.Time
+	serverDown     bool // a "server unreachable" alert was sent
 }
 
 // NewAgent returns an Agent that talks to the server through client and
 // runs HTTP checks with checkClient. canaries are used to tell whether the
 // probe itself is online (see Online).
 func NewAgent(client *Client, checkClient *http.Client, canaries []string, log *slog.Logger) *Agent {
-	a := &Agent{client: client, canaries: canaries, log: log}
+	a := &Agent{client: client, canaries: canaries, log: log, lastContact: time.Now()}
 	a.scheduler = NewScheduler(checkClient, a.addResult)
 	return a
+}
+
+// SetFallback makes the agent send an alert straight to a chat or webhook
+// URL when vigil-server cannot be reached for serverDownAfter, and again
+// when it is back. This is how you hear about the server being down, since
+// the server cannot send that alert itself.
+func (a *Agent) SetFallback(sender *alert.Sender, kind, target string) {
+	a.fallback = sender
+	a.fallbackKind = kind
+	a.fallbackTarget = target
 }
 
 // Run works until ctx is cancelled.
@@ -70,6 +91,7 @@ func (a *Agent) sync(ctx context.Context) {
 		a.log.Warn("this probe cannot reach the internet; its failures will not vote")
 	}
 	status, err := a.client.Heartbeat(ctx, selfHealthy)
+	a.watchServer(ctx, err == nil && selfHealthy, time.Now())
 	if err != nil {
 		a.log.Warn("heartbeat failed", "err", err)
 		return
@@ -166,4 +188,36 @@ func jobFromAPI(m api.Monitor) Job {
 			},
 		},
 	}
+}
+
+// watchServer sends the fallback alerts. reached says whether this sync
+// reached the server. A probe that is offline itself proves nothing about
+// the server, so only a failure while online counts.
+func (a *Agent) watchServer(ctx context.Context, reached bool, now time.Time) {
+	if a.fallback == nil {
+		return
+	}
+	switch {
+	case reached:
+		a.lastContact = now
+		if a.serverDown {
+			a.serverDown = false
+			a.sendFallback(ctx, "vigil-server is reachable again", "This probe can reach vigil-server again.")
+		}
+	case !a.serverDown && now.Sub(a.lastContact) > serverDownAfter && Online(ctx, a.canaries):
+		a.serverDown = true
+		a.sendFallback(ctx, "vigil-server is unreachable",
+			"This probe has not reached vigil-server since "+a.lastContact.UTC().Format(time.RFC1123)+
+				". Monitors are not being evaluated and no other alerts will be sent until it is back.")
+	}
+}
+
+// sendFallback delivers one fallback alert, logging any failure.
+func (a *Agent) sendFallback(ctx context.Context, title, text string) {
+	msg := alert.Message{Title: title, Text: text, Time: time.Now()}
+	if err := a.fallback.Send(ctx, a.fallbackKind, a.fallbackTarget, msg); err != nil {
+		a.log.Error("send fallback alert", "err", err)
+		return
+	}
+	a.log.Info("fallback alert sent", "title", title)
 }

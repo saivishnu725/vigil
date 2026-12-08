@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/saivishnu725/vigil/internal/alert"
 	"github.com/saivishnu725/vigil/internal/probe"
 )
 
@@ -38,6 +39,8 @@ func run() error {
 	keyFile := flag.String("key-file", "vigil-probe.key", "file that stores this region's key")
 	canaries := flag.String("canaries", strings.Join(probe.DefaultCanaries, ","),
 		"comma-separated host:port list used to check this probe's own internet access")
+	fallbackKind := flag.String("fallback-kind", "webhook", "type of -fallback-url: slack, discord or webhook")
+	fallbackURL := flag.String("fallback-url", "", "chat or webhook URL alerted when the server is unreachable for 5 minutes")
 	flag.Parse()
 
 	if *serverURL == "" {
@@ -58,6 +61,9 @@ func run() error {
 
 	client := probe.NewClient(*serverURL, key, apiClient)
 	agent := probe.NewAgent(client, &http.Client{}, strings.Split(*canaries, ","), log)
+	if *fallbackURL != "" {
+		agent.SetFallback(&alert.Sender{HTTP: apiClient}, *fallbackKind, *fallbackURL)
+	}
 	agent.Run(ctx)
 	return nil
 }
