@@ -281,6 +281,7 @@ func (s *Server) loadMonitor(w http.ResponseWriter, r *http.Request, user store.
 func monitorFromForm(r *http.Request) (store.Monitor, string) {
 	m := store.Monitor{
 		Name:           strings.TrimSpace(r.FormValue("name")),
+		Group:          strings.TrimSpace(r.FormValue("group")),
 		Kind:           check.Kind(r.FormValue("kind")),
 		Target:         strings.TrimSpace(r.FormValue("target")),
 		Interval:       time.Duration(formInt(r, "interval")) * time.Second,

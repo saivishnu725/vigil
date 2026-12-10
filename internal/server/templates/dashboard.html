@@ -4,7 +4,11 @@
 {{if .Data}}
 <table>
   <tr><th>Status</th><th>Monitor</th><th>Uptime (24h)</th><th>Since</th><th>Problem seen from</th></tr>
-  {{range .Data}}
+  {{$group := ""}}
+  {{range $i, $row := .Data}}
+  {{if or (eq $i 0) (ne $row.Group $group)}}{{$group = $row.Group}}
+  <tr><th colspan="5">{{if $group}}{{$group}}{{else}}Ungrouped{{end}}</th></tr>
+  {{end}}
   <tr>
     <td>{{template "state" .Monitor}}</td>
     <td><a href="/monitors/{{.ID}}">{{.Name}}</a><br><span class="muted">{{.Target}}</span></td>

@@ -5,6 +5,10 @@
   <label for="name">Name</label>
   <input type="text" id="name" name="name" value="{{$m.Name}}" placeholder="Home page" required>
 
+  <label for="group">Group</label>
+  <input type="text" id="group" name="group" value="{{$m.Group}}" placeholder="Production">
+  <p class="hint">Optional. Monitors with the same group are shown together.</p>
+
   <label for="kind">Check type</label>
   <select id="kind" name="kind">
     {{range .Data.Kinds}}<option value="{{.}}" {{if eq . $m.Kind}}selected{{end}}>{{.}}</option>{{end}}

@@ -85,3 +85,23 @@ func TestIncidentPages(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardGroups(t *testing.T) {
+	srv, _ := newTestServer(t)
+	b := signUp(t, srv, "me@example.com")
+
+	for _, group := range []string{"Staging", "Production", ""} {
+		v := monitorValues()
+		v.Set("name", "site "+group)
+		v.Set("group", group)
+		b.post("/monitors", v)
+	}
+
+	body := b.get("/").Body.String()
+	ungrouped := strings.Index(body, "Ungrouped")
+	production := strings.Index(body, ">Production<")
+	staging := strings.Index(body, ">Staging<")
+	if ungrouped < 0 || production < 0 || staging < 0 || !(ungrouped < production && production < staging) {
+		t.Errorf("group headings missing or out of order: %d %d %d", ungrouped, production, staging)
+	}
+}
