@@ -105,3 +105,23 @@ func TestDashboardGroups(t *testing.T) {
 		t.Errorf("group headings missing or out of order: %d %d %d", ungrouped, production, staging)
 	}
 }
+
+func TestExportCSV(t *testing.T) {
+	srv, _ := newTestServer(t)
+	b := signUp(t, srv, "me@example.com")
+	rec := b.post("/monitors", monitorValues())
+	path, _, _ := strings.Cut(rec.Header().Get("Location"), "?")
+
+	user, _ := srv.store.UserByEmail(t.Context(), "me@example.com")
+	monitors, _ := srv.store.Monitors(t.Context(), user.OrgID)
+	hour := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	for _, state := range []string{"up", "up", "up", "down"} {
+		srv.store.AddRoundSummary(t.Context(), monitors[0].ID, hour, state)
+	}
+
+	rec = b.get(path + "/export.csv")
+	want := "hour_utc,rounds,up,degraded,down,uptime_percent\n2026-03-01T10:00:00Z,4,3,0,1,75.00\n"
+	if rec.Body.String() != want {
+		t.Errorf("CSV =\n%s\nwant\n%s", rec.Body, want)
+	}
+}

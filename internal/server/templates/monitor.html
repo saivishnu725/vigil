@@ -25,6 +25,7 @@
   <tr><th>Last day</th><th>Last week</th><th>Last month</th><th>Last year</th></tr>
   <tr><td>{{.Data.Uptime.Day}}</td><td>{{.Data.Uptime.Week}}</td><td>{{.Data.Uptime.Month}}</td><td>{{.Data.Uptime.Year}}</td></tr>
 </table>
+<p><a href="/monitors/{{$m.ID}}/export.csv">Download the full uptime history (CSV)</a></p>
 
 <h2>Response time by region</h2>
 <p><a href="?window=1d">Last day</a> · <a href="?window=7d">Last week</a></p>

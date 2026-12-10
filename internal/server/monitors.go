@@ -30,6 +30,7 @@ func (s *Server) monitorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /monitors", s.requireEditor(s.handleMonitorCreate))
 	mux.HandleFunc("GET /monitors/{id}", s.requireUser(s.handleMonitorShow))
 	mux.HandleFunc("GET /monitors/{id}/edit", s.requireEditor(s.handleMonitorEdit))
+	mux.HandleFunc("GET /monitors/{id}/export.csv", s.requireUser(s.handleMonitorExport))
 	mux.HandleFunc("POST /monitors/{id}", s.requireEditor(s.handleMonitorUpdate))
 	mux.HandleFunc("POST /monitors/{id}/pause", s.requireEditor(s.handleMonitorPause))
 	mux.HandleFunc("POST /monitors/{id}/resume", s.requireEditor(s.handleMonitorResume))

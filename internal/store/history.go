@@ -106,3 +106,36 @@ func (s *Store) LatencyHistory(ctx context.Context, monitorID int64, since time.
 	}
 	return points, rows.Err()
 }
+
+// HourSummary is one hour of a monitor's history.
+type HourSummary struct {
+	Hour     time.Time
+	Rounds   int
+	Up       int
+	Degraded int
+	Down     int
+}
+
+// UptimeHistory returns every hourly summary of a monitor, oldest first.
+// fn is called for each hour, so a long history is never held in memory.
+func (s *Store) UptimeHistory(ctx context.Context, monitorID int64, fn func(HourSummary) error) error {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT hour, rounds, up, degraded, down FROM uptime_hourly WHERE monitor_id = ? ORDER BY hour`, monitorID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var h HourSummary
+		var hour int64
+		if err := rows.Scan(&hour, &h.Rounds, &h.Up, &h.Degraded, &h.Down); err != nil {
+			return err
+		}
+		h.Hour = fromUnix(hour)
+		if err := fn(h); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
