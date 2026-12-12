@@ -16,13 +16,40 @@ import (
 
 // Limits for monitor settings.
 const (
-	minInterval      = 30 * time.Second
 	maxTimeout       = 60 * time.Second
 	maxConfirmations = 10
 )
 
-// intervalChoices are the check intervals offered in the form, in seconds.
-var intervalChoices = []int{30, 60, 120, 300, 600, 1800, 3600}
+// intervalChoice is one "check every" option in the monitor form.
+type intervalChoice struct {
+	Seconds int
+	Label   string
+}
+
+// intervalChoices are the check intervals offered in the form. The short
+// test intervals make a monitor change state within a minute or so, which
+// is handy while trying vigil out; they are too frequent for real sites.
+var intervalChoices = []intervalChoice{
+	{30, "30 seconds"},
+	{60, "1 minute"},
+	{120, "2 minutes"},
+	{300, "5 minutes"},
+	{600, "10 minutes"},
+	{1800, "30 minutes"},
+	{3600, "1 hour"},
+	{5, "(TEST ONLY) 5 seconds"},
+	{10, "(TEST ONLY) 10 seconds"},
+}
+
+// validInterval reports whether d is one of the intervalChoices.
+func validInterval(d time.Duration) bool {
+	for _, c := range intervalChoices {
+		if d == time.Duration(c.Seconds)*time.Second {
+			return true
+		}
+	}
+	return false
+}
 
 // monitorRoutes adds the pages for monitors.
 func (s *Server) monitorRoutes(mux *http.ServeMux) {
@@ -42,7 +69,7 @@ type monitorForm struct {
 	IsNew     bool
 	Monitor   store.Monitor
 	Kinds     []check.Kind
-	Intervals []int
+	Intervals []intervalChoice
 	Regions   []store.Region
 	Channels  []store.Channel
 }
@@ -305,10 +332,12 @@ func monitorFromForm(r *http.Request) (store.Monitor, string) {
 		return m, "Please choose a check type."
 	case m.Target == "":
 		return m, "Please enter what to check."
-	case m.Interval < minInterval:
-		return m, "The check interval must be at least 30 seconds."
+	case !validInterval(m.Interval):
+		return m, "Please choose how often to check."
 	case m.Timeout <= 0 || m.Timeout > maxTimeout:
 		return m, "The timeout must be between 1 and 60 seconds."
+	case m.Timeout > m.Interval:
+		return m, "The timeout cannot be longer than the check interval."
 	case m.ExpectedStatus != 0 && (m.ExpectedStatus < 100 || m.ExpectedStatus > 599):
 		return m, "The expected status must be a valid HTTP status code, or 0 for any 2xx."
 	case m.MaxLatency < 0 || m.Quorum < 0:

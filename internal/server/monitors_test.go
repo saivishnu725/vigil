@@ -125,3 +125,30 @@ func TestExportCSV(t *testing.T) {
 		t.Errorf("CSV =\n%s\nwant\n%s", rec.Body, want)
 	}
 }
+
+func TestMonitorIntervals(t *testing.T) {
+	srv, _ := newTestServer(t)
+	b := signUp(t, srv, "me@example.com")
+
+	if body := b.get("/monitors/new").Body.String(); !strings.Contains(body, "(TEST ONLY) 5 seconds") {
+		t.Error("the form does not offer the 5 second test interval")
+	}
+
+	tests := []struct {
+		interval, timeout string
+		want              int
+	}{
+		{"5", "3", http.StatusSeeOther},     // test interval
+		{"10", "10", http.StatusSeeOther},   // timeout equal to the interval
+		{"5", "10", http.StatusBadRequest},  // timeout longer than the interval
+		{"45", "10", http.StatusBadRequest}, // not one of the choices
+	}
+	for _, tt := range tests {
+		v := monitorValues()
+		v.Set("interval", tt.interval)
+		v.Set("timeout", tt.timeout)
+		if rec := b.post("/monitors", v); rec.Code != tt.want {
+			t.Errorf("interval %ss, timeout %ss: status %d, want %d", tt.interval, tt.timeout, rec.Code, tt.want)
+		}
+	}
+}
