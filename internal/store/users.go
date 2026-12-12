@@ -166,11 +166,13 @@ func (s *Store) UsePasswordReset(ctx context.Context, token, passwordHash string
 	return s.SetPassword(ctx, userID, passwordHash)
 }
 
-// DeleteExpiredSessions removes sessions and reset tokens that have expired.
+// DeleteExpiredSessions removes sessions, reset tokens and invitations that
+// have expired.
 func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, unix(now)); err != nil {
-		return err
+	for _, table := range []string{"sessions", "password_resets", "invites"} {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE expires_at <= ?`, unix(now)); err != nil {
+			return err
+		}
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM password_resets WHERE expires_at <= ?`, unix(now))
-	return err
+	return nil
 }

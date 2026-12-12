@@ -69,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 	s.channelRoutes(mux)
 	s.maintenanceRoutes(mux)
 	s.settingsRoutes(mux)
+	s.teamRoutes(mux)
 	s.statusPageRoutes(mux)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 

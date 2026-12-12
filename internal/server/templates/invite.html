@@ -1,0 +1,13 @@
+{{define "content"}}
+<div class="narrow box">
+  <h1>Join {{.Data.OrgName}}</h1>
+  <p>Choose a password for <strong>{{.Data.Email}}</strong>.</p>
+  <form method="post" action="/invite">
+    <input type="hidden" name="token" value="{{.Data.Token}}">
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" minlength="8" required>
+    <p class="hint">At least 8 characters.</p>
+    <div class="actions"><button class="primary">Join</button></div>
+  </form>
+</div>
+{{end}}
