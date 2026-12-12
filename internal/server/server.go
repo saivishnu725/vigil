@@ -68,6 +68,8 @@ func (s *Server) Handler() http.Handler {
 	s.regionRoutes(mux)
 	s.channelRoutes(mux)
 	s.maintenanceRoutes(mux)
+	s.settingsRoutes(mux)
+	s.statusPageRoutes(mux)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 
 	static, _ := fs.Sub(staticFiles, "static")

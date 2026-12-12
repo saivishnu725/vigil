@@ -283,6 +283,7 @@ func monitorFromForm(r *http.Request) (store.Monitor, string) {
 	m := store.Monitor{
 		Name:           strings.TrimSpace(r.FormValue("name")),
 		Group:          strings.TrimSpace(r.FormValue("group")),
+		Public:         r.FormValue("public") == "on",
 		Kind:           check.Kind(r.FormValue("kind")),
 		Target:         strings.TrimSpace(r.FormValue("target")),
 		Interval:       time.Duration(formInt(r, "interval")) * time.Second,

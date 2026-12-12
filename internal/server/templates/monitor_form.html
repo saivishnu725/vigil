@@ -9,6 +9,8 @@
   <input type="text" id="group" name="group" value="{{$m.Group}}" placeholder="Production">
   <p class="hint">Optional. Monitors with the same group are shown together.</p>
 
+  <label class="inline"><input type="checkbox" name="public" {{if $m.Public}}checked{{end}}> Show on the public status page</label>
+
   <label for="kind">Check type</label>
   <select id="kind" name="kind">
     {{range .Data.Kinds}}<option value="{{.}}" {{if eq . $m.Kind}}selected{{end}}>{{.}}</option>{{end}}

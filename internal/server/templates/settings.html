@@ -1,0 +1,15 @@
+{{define "content"}}
+<h1>Settings</h1>
+<form class="box" method="post" action="/settings">
+  <label for="name">Organisation name</label>
+  <input type="text" id="name" name="name" value="{{.Data.Form.Name}}" required>
+
+  <h2>Public status page</h2>
+  <label for="status_slug">Address</label>
+  <input type="text" id="status_slug" name="status_slug" value="{{.Data.Form.StatusSlug}}" placeholder="acme">
+  <p class="hint">Leave empty to turn the page off. Only monitors marked “Show on the public status page” appear on it.</p>
+  {{if .Data.StatusURL}}<p>Your status page: <a href="{{.Data.StatusURL}}">{{.Data.StatusURL}}</a></p>{{end}}
+
+  <div class="actions"><button class="primary">Save</button></div>
+</form>
+{{end}}

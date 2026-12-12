@@ -1,0 +1,40 @@
+{{define "content"}}
+{{with .Data}}
+<h1>{{.OrgName}} status</h1>
+{{if not .Monitors}}
+<p class="muted">Nothing to show yet.</p>
+{{else if .AllUp}}
+<p class="notice">All systems operational.</p>
+{{else}}
+<p class="error">Some systems are having problems.</p>
+{{end}}
+
+<table>
+  <tr><th>Service</th><th>Status</th><th>Uptime (90 days)</th></tr>
+  {{range .Monitors}}
+  <tr>
+    <td>{{if .Group}}<span class="muted">{{.Group}} · </span>{{end}}{{.Name}}</td>
+    <td><span class="state state-{{.State}}">{{if eq .State "up"}}operational{{else}}{{.State}}{{end}}</span></td>
+    <td>{{.Uptime}}</td>
+  </tr>
+  {{end}}
+</table>
+
+<h2>Incidents in the last 30 days</h2>
+<table>
+  <tr><th>Service</th><th>Problem</th><th>Started</th><th>Resolved</th><th>Lasted</th></tr>
+  {{range .Incidents}}
+  <tr>
+    <td>{{.MonitorName}}</td>
+    <td><span class="state state-{{.State}}">{{.State}}</span></td>
+    <td>{{when .StartedAt}}</td>
+    <td>{{if .Open}}<strong>ongoing</strong>{{else}}{{when .EndedAt}}{{end}}</td>
+    <td>{{duration .}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="5" class="muted">No incidents.</td></tr>
+  {{end}}
+</table>
+<p class="hint">Updated {{when .GeneratedAt}}. Powered by vigil.</p>
+{{end}}
+{{end}}

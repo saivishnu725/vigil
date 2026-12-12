@@ -200,6 +200,17 @@ func (s *Server) requireEditor(next userHandler) http.HandlerFunc {
 	})
 }
 
+// requireOwner only lets the org's owners through.
+func (s *Server) requireOwner(next userHandler) http.HandlerFunc {
+	return s.requireUser(func(w http.ResponseWriter, r *http.Request, user store.User) {
+		if user.Role != store.RoleOwner {
+			s.renderError(w, http.StatusForbidden, user)
+			return
+		}
+		next(w, r, user)
+	})
+}
+
 // pathID reads a numeric {name} from the URL path.
 func pathID(r *http.Request, name string) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
