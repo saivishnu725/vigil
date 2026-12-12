@@ -1,0 +1,73 @@
+# vigil
+
+A multi-region uptime monitor. Probes in several locations check your sites;
+a central server only marks a site down when enough locations agree.
+
+- `vigil-server`: the portal, the probe API, voting, alerts and history.
+- `vigil-probe`: runs in each location (region) and checks the monitors.
+
+See [PLAN.md](PLAN.md) for the requirements and [DECISIONS.md](DECISIONS.md)
+for why things are built the way they are.
+
+## Build
+
+```sh
+go build -o bin/ ./cmd/...
+go test ./...
+```
+
+## Run the server
+
+```sh
+bin/vigil-server -addr :8080 -db vigil.db -base-url https://vigil.example.com
+```
+
+Open the portal, sign up, then add regions, alert channels and monitors.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-addr` | `:8080` | address to listen on |
+| `-db` | `vigil.db` | SQLite database file (all settings and history) |
+| `-base-url` | `http://localhost:8080` | address users open; used in emailed links. `https://` turns on secure cookies |
+| `-smtp-host`, `-smtp-port`, `-smtp-user`, `-smtp-from` | | mail server for email alerts, password resets and invitations. Password from `VIGIL_SMTP_PASSWORD`. Without `-smtp-host` emails are only logged |
+| `-heartbeat-url` | | fetched every minute so an outside service (e.g. healthchecks.io) can alert you if the server dies |
+
+`GET /healthz` answers `ok` while the server and database work.
+
+## Run a probe
+
+In the portal, open **Regions**, add a region and copy the command it shows:
+
+```sh
+bin/vigil-probe -server https://vigil.example.com -join <code>
+```
+
+The probe saves its key to `vigil-probe.key`, so later runs need only
+`-server`. Approve the region in the portal and it starts checking.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-server` | | vigil-server address (required) |
+| `-join` | | one-time join code from the portal (first run only) |
+| `-key-file` | `vigil-probe.key` | where the region key is kept |
+| `-canaries` | `1.1.1.1:443,8.8.8.8:443,9.9.9.9:443` | used to tell whether the probe itself is online |
+| `-fallback-url`, `-fallback-kind` | | chat or webhook URL alerted when the server is unreachable for 5 minutes |
+
+Ping checks need ICMP. On Linux the probe uses unprivileged ping sockets
+when `net.ipv4.ping_group_range` allows its group, and otherwise needs root
+or `CAP_NET_RAW`.
+
+## Layout
+
+```
+cmd/vigil-server   server entry point
+cmd/vigil-probe    probe entry point
+internal/check     the checks: http, tcp, dns, ping
+internal/probe     scheduler, server client and self-check used by the probe
+internal/api       JSON messages shared by probe and server
+internal/vote      quorum voting and flap protection (pure logic)
+internal/alert     email, Slack, Discord and webhook delivery
+internal/auth      tokens and password hashing
+internal/store     SQLite storage and migrations
+internal/server    HTTP handlers, portal templates and background jobs
+```
