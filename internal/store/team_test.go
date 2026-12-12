@@ -18,6 +18,9 @@ func TestInvites(t *testing.T) {
 	if inv, err := s.Invite(ctx, token, now); err != nil || inv.Email != "friend@example.com" {
 		t.Errorf("Invite = %+v, %v", inv, err)
 	}
+	if pending, _ := s.PendingInvites(ctx, org, now); len(pending) != 1 {
+		t.Errorf("got %d pending invites, want 1", len(pending))
+	}
 
 	user, err := s.AcceptInvite(ctx, token, "hash", now)
 	if err != nil {
@@ -39,5 +42,18 @@ func TestInvites(t *testing.T) {
 	}
 	if err := s.RemoveUser(ctx, org, user.ID); err != nil {
 		t.Fatal(err)
+	}
+	if pending, _ := s.PendingInvites(ctx, org, now); len(pending) != 0 {
+		t.Errorf("accepted invite still pending")
+	}
+
+	// A cancelled invitation's link stops working.
+	token, _ = s.CreateInvite(ctx, Invite{OrgID: org, Email: "other@example.com", Role: RoleEditor, Expires: now.Add(time.Hour)})
+	pending, _ := s.PendingInvites(ctx, org, now)
+	if err := s.DeleteInvite(ctx, org, pending[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Invite(ctx, token, now); err != ErrNotFound {
+		t.Errorf("cancelled invite: err = %v, want ErrNotFound", err)
 	}
 }

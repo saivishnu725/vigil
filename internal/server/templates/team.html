@@ -2,7 +2,7 @@
 <h1>Team</h1>
 <table>
   <tr><th>Email</th><th>Access</th><th></th></tr>
-  {{range .Data}}
+  {{range .Data.Members}}
   <tr>
     <td>{{.Email}}</td>
     <td>
@@ -27,6 +27,25 @@
   </tr>
   {{end}}
 </table>
+
+{{if .Data.Invites}}
+<h2>Waiting to accept</h2>
+<table>
+  <tr><th>Email</th><th>Access</th><th>Link works until</th><th></th></tr>
+  {{range .Data.Invites}}
+  <tr>
+    <td>{{.Email}}</td>
+    <td>{{if eq .Role "editor"}}can edit{{else}}view only{{end}}</td>
+    <td>{{when .Expires}}</td>
+    <td>
+      {{if eq $.User.Role "owner"}}
+      <form class="inline" method="post" action="/team/invites/{{.ID}}/cancel"><button class="danger">Cancel</button></form>
+      {{end}}
+    </td>
+  </tr>
+  {{end}}
+</table>
+{{end}}
 
 {{if eq .User.Role "owner"}}
 <h2>Invite a teammate</h2>

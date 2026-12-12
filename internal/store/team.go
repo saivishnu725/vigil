@@ -12,6 +12,7 @@ import (
 
 // Invite is a pending invitation to join an org.
 type Invite struct {
+	ID      int64 // SQLite's built-in rowid, used to cancel the invitation
 	OrgID   int64
 	Email   string
 	Role    string
@@ -39,6 +40,42 @@ func (s *Store) Invite(ctx context.Context, token string, now time.Time) (Invite
 	}
 	inv.Expires = fromUnix(expires)
 	return inv, err
+}
+
+// PendingInvites lists an org's invitations that have not been used or
+// expired yet, oldest first.
+func (s *Store) PendingInvites(ctx context.Context, orgID int64, now time.Time) ([]Invite, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT rowid, org_id, email, role, expires_at FROM invites
+		 WHERE org_id = ? AND expires_at > ? ORDER BY rowid`, orgID, unix(now))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var invites []Invite
+	for rows.Next() {
+		var inv Invite
+		var expires int64
+		if err := rows.Scan(&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &expires); err != nil {
+			return nil, err
+		}
+		inv.Expires = fromUnix(expires)
+		invites = append(invites, inv)
+	}
+	return invites, rows.Err()
+}
+
+// DeleteInvite cancels one of an org's invitations; its link stops working.
+func (s *Store) DeleteInvite(ctx context.Context, orgID, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM invites WHERE org_id = ? AND rowid = ?`, orgID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // AcceptInvite turns an invitation into a user account with the given

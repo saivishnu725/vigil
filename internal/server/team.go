@@ -19,8 +19,15 @@ func (s *Server) teamRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /team/invite", s.requireOwner(s.handleTeamInvite))
 	mux.HandleFunc("POST /team/{id}/role", s.requireOwner(s.handleTeamRole))
 	mux.HandleFunc("POST /team/{id}/remove", s.requireOwner(s.handleTeamRemove))
+	mux.HandleFunc("POST /team/invites/{id}/cancel", s.requireOwner(s.handleInviteCancel))
 	mux.HandleFunc("GET /invite", s.handleInviteForm)
 	mux.HandleFunc("POST /invite", s.handleInviteAccept)
+}
+
+// teamPage is what the team template needs.
+type teamPage struct {
+	Members []store.User
+	Invites []store.Invite // sent but not accepted yet
 }
 
 func (s *Server) handleTeam(w http.ResponseWriter, r *http.Request, user store.User) {
@@ -34,7 +41,12 @@ func (s *Server) showTeam(w http.ResponseWriter, r *http.Request, user store.Use
 		s.internalError(w, user, err)
 		return
 	}
-	p := s.pageFor(r, user, "Team", members)
+	invites, err := s.store.PendingInvites(r.Context(), user.OrgID, time.Now())
+	if err != nil {
+		s.internalError(w, user, err)
+		return
+	}
+	p := s.pageFor(r, user, "Team", teamPage{Members: members, Invites: invites})
 	p.Error = formErr
 	status := http.StatusOK
 	if formErr != "" {
@@ -61,7 +73,8 @@ func (s *Server) handleTeamInvite(w http.ResponseWriter, r *http.Request, user s
 		return
 	}
 	if _, err := s.store.UserByEmail(r.Context(), email); err == nil {
-		s.showTeam(w, r, user, "That email address already has a vigil account.")
+		s.showTeam(w, r, user, "That email address already has a vigil account. "+
+			"An account belongs to one organisation, so please invite a different address.")
 		return
 	}
 
@@ -129,6 +142,33 @@ func (s *Server) handleTeamRemove(w http.ResponseWriter, r *http.Request, user s
 	redirectNotice(w, r, "/team", "Teammate removed.")
 }
 
+func (s *Server) handleInviteCancel(w http.ResponseWriter, r *http.Request, user store.User) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		s.renderError(w, http.StatusNotFound, user)
+		return
+	}
+	if err := s.store.DeleteInvite(r.Context(), user.OrgID, id); err != nil {
+		s.notFoundOr(w, user, err)
+		return
+	}
+	redirectNotice(w, r, "/team", "Invitation cancelled. Its link no longer works.")
+}
+
+// Messages for invitation links that cannot be used.
+const (
+	inviteGoneText = "This invitation has expired, was cancelled, or was already used. " +
+		"Ask the person who invited you to send a new one."
+	inviteTakenText = "This email address already has a vigil account, and an account belongs to " +
+		"one organisation only, so it cannot join a second one. Log in with that account instead, " +
+		"or ask the person who invited you to invite a different email address."
+)
+
+// showInviteProblem explains why an invitation link cannot be used.
+func (s *Server) showInviteProblem(w http.ResponseWriter, status int, title, text string) {
+	s.renderStatus(w, status, "message", page{Title: title, Data: text})
+}
+
 // invitePage is what the invite template needs.
 type invitePage struct {
 	Token   string
@@ -140,7 +180,12 @@ func (s *Server) handleInviteForm(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	inv, err := s.store.Invite(r.Context(), token, time.Now())
 	if err != nil {
-		s.renderStatus(w, http.StatusNotFound, "error", page{Title: "This invitation has expired or was already used"})
+		s.showInviteProblem(w, http.StatusNotFound, "Invitation not found", inviteGoneText)
+		return
+	}
+	// Say so now, rather than after the password has been typed.
+	if _, err := s.store.UserByEmail(r.Context(), inv.Email); err == nil {
+		s.showInviteProblem(w, http.StatusConflict, "You already have an account", inviteTakenText)
 		return
 	}
 	org, err := s.store.Org(r.Context(), inv.OrgID)
@@ -176,10 +221,10 @@ func (s *Server) handleInviteAccept(w http.ResponseWriter, r *http.Request) {
 	user, err := s.store.AcceptInvite(r.Context(), token, hash, time.Now())
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		s.renderStatus(w, http.StatusNotFound, "error", page{Title: "This invitation has expired or was already used"})
+		s.showInviteProblem(w, http.StatusNotFound, "Invitation not found", inviteGoneText)
 		return
 	case errors.Is(err, store.ErrEmailTaken):
-		s.renderStatus(w, http.StatusBadRequest, "error", page{Title: "That email address already has a vigil account"})
+		s.showInviteProblem(w, http.StatusConflict, "You already have an account", inviteTakenText)
 		return
 	case err != nil:
 		s.internalError(w, store.User{}, err)
