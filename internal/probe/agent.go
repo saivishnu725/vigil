@@ -42,6 +42,10 @@ type Agent struct {
 	fallbackTarget string // webhook URL
 	lastContact    time.Time
 	serverDown     bool // a "server unreachable" alert was sent
+
+	// What the last sync saw, so only changes are logged.
+	lastStatus   string
+	lastMonitors int
 }
 
 // NewAgent returns an Agent that talks to the server through client and
@@ -70,6 +74,8 @@ func (a *Agent) Run(ctx context.Context) {
 	flushTicker := time.NewTicker(flushEvery)
 	defer flushTicker.Stop()
 
+	a.log.Info("probe started; contacting the server")
+	a.lastMonitors = -1 // log the first monitor count, even if it is 0
 	a.sync(ctx)
 	for {
 		select {
@@ -90,14 +96,21 @@ func (a *Agent) sync(ctx context.Context) {
 	if !selfHealthy {
 		a.log.Warn("this probe cannot reach the internet; its failures will not vote")
 	}
-	status, err := a.client.Heartbeat(ctx, selfHealthy)
+	region, err := a.client.Heartbeat(ctx, selfHealthy)
 	a.watchServer(ctx, err == nil && selfHealthy, time.Now())
 	if err != nil {
 		a.log.Warn("heartbeat failed", "err", err)
 		return
 	}
-	if status != api.RegionActive {
-		a.log.Info("region is not active yet; approve it in the portal", "status", status)
+	if region.Status != a.lastStatus {
+		a.lastStatus = region.Status
+		if region.Status == api.RegionActive {
+			a.log.Info("connected", "region", region.Name, "status", region.Status)
+		} else {
+			a.log.Info("region is not active yet; approve it in the portal", "region", region.Name, "status", region.Status)
+		}
+	}
+	if region.Status != api.RegionActive {
 		a.scheduler.Set(ctx, nil)
 		return
 	}
@@ -106,6 +119,10 @@ func (a *Agent) sync(ctx context.Context) {
 	if err != nil {
 		a.log.Warn("fetch monitors failed", "err", err)
 		return
+	}
+	if len(monitors) != a.lastMonitors {
+		a.lastMonitors = len(monitors)
+		a.log.Info("checking monitors", "count", len(monitors))
 	}
 	jobs := make([]Job, 0, len(monitors))
 	for _, m := range monitors {

@@ -34,11 +34,12 @@ func (c *Client) Enroll(ctx context.Context, joinCode string) (api.EnrollRespons
 	return resp, err
 }
 
-// Heartbeat tells the server the probe is alive and returns the region status.
-func (c *Client) Heartbeat(ctx context.Context, selfHealthy bool) (string, error) {
+// Heartbeat tells the server the probe is alive and returns the region's
+// name and status.
+func (c *Client) Heartbeat(ctx context.Context, selfHealthy bool) (api.HeartbeatResponse, error) {
 	var resp api.HeartbeatResponse
 	err := c.do(ctx, http.MethodPost, api.PathHeartbeat, api.HeartbeatRequest{SelfHealthy: selfHealthy}, &resp)
-	return resp.Status, err
+	return resp, err
 }
 
 // Monitors returns the monitors this region must check.

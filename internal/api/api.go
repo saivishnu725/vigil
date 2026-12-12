@@ -44,6 +44,7 @@ const (
 
 // HeartbeatResponse tells the probe its region's status.
 type HeartbeatResponse struct {
+	Name   string `json:"name"`   // the region's name, for the probe's log
 	Status string `json:"status"` // one of the Region* constants
 }
 

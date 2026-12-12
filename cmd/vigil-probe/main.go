@@ -73,6 +73,13 @@ func run() error {
 func loadOrEnroll(ctx context.Context, serverURL, joinCode, keyFile string, httpClient *http.Client, log *slog.Logger) (string, error) {
 	data, err := os.ReadFile(keyFile)
 	if err == nil {
+		if joinCode != "" {
+			// The key file already belongs to a region. Using it would
+			// silently ignore the join code and run as that other region.
+			return "", fmt.Errorf("%s already holds a region key, so -join cannot be used with it; "+
+				"give this probe its own file with -key-file (e.g. -key-file mumbai.key)", keyFile)
+		}
+		log.Info("using saved region key", "key_file", keyFile)
 		return strings.TrimSpace(string(data)), nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {

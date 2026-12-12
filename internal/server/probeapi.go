@@ -83,7 +83,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, region 
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	writeJSON(w, http.StatusOK, api.HeartbeatResponse{Status: region.Status})
+	writeJSON(w, http.StatusOK, api.HeartbeatResponse{Name: region.Name, Status: region.Status})
 }
 
 func (s *Server) handleMonitors(w http.ResponseWriter, r *http.Request, region store.Region) {

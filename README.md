@@ -45,6 +45,14 @@ bin/vigil-probe -server https://vigil.example.com -join <code>
 The probe saves its key to `vigil-probe.key`, so later runs need only
 `-server`. Approve the region in the portal and it starts checking.
 
+Each probe needs its own key file. To run several probes from one folder
+(for example to try voting on one machine), give each a `-key-file`:
+
+```sh
+bin/vigil-probe -server http://127.0.0.1:8080 -join <code> -key-file mumbai.key
+bin/vigil-probe -server http://127.0.0.1:8080 -join <code> -key-file frankfurt.key
+```
+
 | Flag | Default | Meaning |
 |---|---|---|
 | `-server` | | vigil-server address (required) |
