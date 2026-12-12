@@ -34,7 +34,7 @@
 <div class="box">
   <svg viewBox="0 0 {{.Width}} {{.Height}}" width="100%" role="img" aria-label="Response time by region">
     <line x1="0" y1="{{.Height}}" x2="{{.Width}}" y2="{{.Height}}" stroke="#d0d7de"/>
-    {{range .Series}}<polyline fill="none" stroke="{{.Color}}" stroke-width="2" points="{{.Points}}"/>{{end}}
+    {{range .Series}}<polyline fill="none" stroke="{{.Color}}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" points="{{.Points}}"/>{{end}}
   </svg>
   <p class="hint">Top of the chart: {{.Max}}. Hourly averages of healthy checks.</p>
   <p>{{range .Series}}<span style="color: {{.Color}}">■</span> {{.Region}} (average {{.Average}}) &nbsp; {{end}}</p>
