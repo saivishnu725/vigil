@@ -34,6 +34,23 @@ Open the portal, sign up, then add regions, alert channels and monitors.
 
 `GET /healthz` answers `ok` while the server and database work.
 
+### Sending email with Gmail
+
+Any SMTP server works. With a Gmail account:
+
+1. Turn on 2-Step Verification for the account.
+2. Create an App Password at <https://myaccount.google.com/apppasswords>.
+   Gmail does not accept your normal password here.
+3. Start the server with the App Password in `VIGIL_SMTP_PASSWORD`:
+
+```sh
+VIGIL_SMTP_PASSWORD='your app password' bin/vigil-server -db vigil.db \
+  -smtp-host smtp.gmail.com -smtp-user you@gmail.com -smtp-from you@gmail.com
+```
+
+The port defaults to 587, which is what Gmail uses. Keep the password out of
+files you commit. Click **Send test** on the **Alerts** page to check it works.
+
 ## Run a probe
 
 In the portal, open **Regions**, add a region and copy the command it shows:
