@@ -39,13 +39,13 @@ func (s *Store) AddRoundSummary(ctx context.Context, monitorID int64, at time.Ti
 
 // addLatencySample adds one healthy check's response time to its hour.
 func addLatencySample(ctx context.Context, tx *sql.Tx, r Result) error {
-	ms := r.Latency.Milliseconds()
+	us := r.Latency.Microseconds()
 	_, err := tx.ExecContext(ctx,
-		`INSERT INTO latency_hourly (monitor_id, region_id, hour, samples, total_ms, max_ms) VALUES (?, ?, ?, 1, ?, ?)
+		`INSERT INTO latency_hourly (monitor_id, region_id, hour, samples, total_us, max_us) VALUES (?, ?, ?, 1, ?, ?)
 		 ON CONFLICT (monitor_id, region_id, hour) DO UPDATE SET
-		     samples = samples + 1, total_ms = total_ms + excluded.total_ms,
-		     max_ms = max(max_ms, excluded.max_ms)`,
-		r.MonitorID, r.RegionID, hourOf(r.CheckedAt), ms, ms)
+		     samples = samples + 1, total_us = total_us + excluded.total_us,
+		     max_us = max(max_us, excluded.max_us)`,
+		r.MonitorID, r.RegionID, hourOf(r.CheckedAt), us, us)
 	return err
 }
 
@@ -85,7 +85,7 @@ type LatencyPoint struct {
 // oldest first.
 func (s *Store) LatencyHistory(ctx context.Context, monitorID int64, since time.Time) ([]LatencyPoint, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT region_id, hour, total_ms / samples, max_ms FROM latency_hourly
+		`SELECT region_id, hour, total_us / samples, max_us FROM latency_hourly
 		 WHERE monitor_id = ? AND hour >= ? ORDER BY hour, region_id`, monitorID, hourOf(since))
 	if err != nil {
 		return nil, err
@@ -95,13 +95,13 @@ func (s *Store) LatencyHistory(ctx context.Context, monitorID int64, since time.
 	var points []LatencyPoint
 	for rows.Next() {
 		var p LatencyPoint
-		var hour, avgMS, maxMS int64
-		if err := rows.Scan(&p.RegionID, &hour, &avgMS, &maxMS); err != nil {
+		var hour, avgUS, maxUS int64
+		if err := rows.Scan(&p.RegionID, &hour, &avgUS, &maxUS); err != nil {
 			return nil, err
 		}
 		p.Hour = fromUnix(hour)
-		p.Average = time.Duration(avgMS) * time.Millisecond
-		p.Max = time.Duration(maxMS) * time.Millisecond
+		p.Average = time.Duration(avgUS) * time.Microsecond
+		p.Max = time.Duration(maxUS) * time.Microsecond
 		points = append(points, p)
 	}
 	return points, rows.Err()

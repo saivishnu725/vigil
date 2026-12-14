@@ -153,7 +153,7 @@ func (a *Agent) addResult(job Job, at time.Time, res check.Result) {
 		MonitorID:     job.MonitorID,
 		CheckedAt:     at,
 		Healthy:       res.Healthy,
-		LatencyMillis: int(res.Latency.Milliseconds()),
+		LatencyMicros: res.Latency.Microseconds(),
 		StatusCode:    res.StatusCode,
 		Reason:        reason,
 		Attempts:      res.Attempts,

@@ -35,11 +35,11 @@ func Round(at time.Time, interval time.Duration) int64 {
 func (s *Store) AddResult(ctx context.Context, r Result) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO results (monitor_id, region_id, round, checked_at, healthy, latency_ms,
+			`INSERT INTO results (monitor_id, region_id, round, checked_at, healthy, latency_us,
 				status_code, reason, attempts)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (monitor_id, region_id, round) DO NOTHING`,
-			r.MonitorID, r.RegionID, r.Round, unix(r.CheckedAt), r.Healthy, r.Latency.Milliseconds(),
+			r.MonitorID, r.RegionID, r.Round, unix(r.CheckedAt), r.Healthy, r.Latency.Microseconds(),
 			r.StatusCode, r.Reason, r.Attempts)
 		if err != nil {
 			return err
@@ -54,7 +54,7 @@ func (s *Store) AddResult(ctx context.Context, r Result) error {
 // RoundResults returns every result saved for one round of a monitor.
 func (s *Store) RoundResults(ctx context.Context, monitorID, round int64) ([]Result, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT monitor_id, region_id, round, checked_at, healthy, latency_ms, status_code, reason, attempts
+		`SELECT monitor_id, region_id, round, checked_at, healthy, latency_us, status_code, reason, attempts
 		 FROM results WHERE monitor_id = ? AND round = ? ORDER BY region_id`, monitorID, round)
 	if err != nil {
 		return nil, err
@@ -64,14 +64,14 @@ func (s *Store) RoundResults(ctx context.Context, monitorID, round int64) ([]Res
 	var results []Result
 	for rows.Next() {
 		var r Result
-		var checkedAt, latencyMS int64
-		err := rows.Scan(&r.MonitorID, &r.RegionID, &r.Round, &checkedAt, &r.Healthy, &latencyMS,
+		var checkedAt, latencyUS int64
+		err := rows.Scan(&r.MonitorID, &r.RegionID, &r.Round, &checkedAt, &r.Healthy, &latencyUS,
 			&r.StatusCode, &r.Reason, &r.Attempts)
 		if err != nil {
 			return nil, err
 		}
 		r.CheckedAt = fromUnix(checkedAt)
-		r.Latency = time.Duration(latencyMS) * time.Millisecond
+		r.Latency = time.Duration(latencyUS) * time.Microsecond
 		results = append(results, r)
 	}
 	return results, rows.Err()

@@ -46,7 +46,7 @@ func buildLatencyChart(points []store.LatencyPoint, regions map[int64]store.Regi
 	for _, p := range points {
 		highest = max(highest, p.Average)
 	}
-	chart.Max = (highest * 11 / 10).Round(time.Millisecond)
+	chart.Max = roundLatency(highest * 11 / 10)
 	if chart.Max == 0 {
 		chart.Max = time.Millisecond
 	}
@@ -79,8 +79,18 @@ func buildLatencyChart(points []store.LatencyPoint, regions map[int64]store.Regi
 			Region:  name,
 			Color:   chartColors[i%len(chartColors)],
 			Points:  strings.Join(coords, " "),
-			Average: (total / time.Duration(len(byRegion[regionID]))).Round(time.Millisecond),
+			Average: roundLatency(total / time.Duration(len(byRegion[regionID]))),
 		})
 	}
 	return chart
+}
+
+// roundLatency rounds a response time for display: to the millisecond when
+// it is at least 10ms (e.g. 274ms), and to 10µs below that (e.g. 1.24ms,
+// 400µs), so fast local checks do not all show as 0.
+func roundLatency(d time.Duration) time.Duration {
+	if d >= 10*time.Millisecond {
+		return d.Round(time.Millisecond)
+	}
+	return d.Round(10 * time.Microsecond)
 }

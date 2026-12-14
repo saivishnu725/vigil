@@ -32,3 +32,18 @@ func TestBuildLatencyChart(t *testing.T) {
 		t.Errorf("Max = %v, want 330ms", chart.Max)
 	}
 }
+
+func TestRoundLatency(t *testing.T) {
+	tests := []struct {
+		in, want time.Duration
+	}{
+		{274400 * time.Microsecond, 274 * time.Millisecond},
+		{1236 * time.Microsecond, 1240 * time.Microsecond},
+		{403 * time.Microsecond, 400 * time.Microsecond},
+	}
+	for _, tt := range tests {
+		if got := roundLatency(tt.in); got != tt.want {
+			t.Errorf("roundLatency(%v) = %v, want %v", tt.in, got, tt.want)
+		}
+	}
+}

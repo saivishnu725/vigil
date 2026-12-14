@@ -93,7 +93,7 @@ func TestProbeAPI(t *testing.T) {
 	at := time.Now().Truncate(time.Minute)
 	results := api.ResultsRequest{
 		SelfHealthy: true,
-		Results:     []api.Result{{MonitorID: monitorID, CheckedAt: at, Healthy: true, LatencyMillis: 80}},
+		Results:     []api.Result{{MonitorID: monitorID, CheckedAt: at, Healthy: true, LatencyMicros: 80_000}},
 	}
 	if got := call(t, h, "POST", api.PathResults, key, results, nil); got != http.StatusAccepted {
 		t.Fatalf("results: status %d", got)

@@ -152,7 +152,7 @@ func (s *Server) handleResults(w http.ResponseWriter, r *http.Request, region st
 			Round:      store.Round(res.CheckedAt, m.Interval),
 			CheckedAt:  res.CheckedAt,
 			Healthy:    res.Healthy,
-			Latency:    time.Duration(res.LatencyMillis) * time.Millisecond,
+			Latency:    time.Duration(res.LatencyMicros) * time.Microsecond,
 			StatusCode: res.StatusCode,
 			Reason:     res.Reason,
 			Attempts:   res.Attempts,

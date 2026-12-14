@@ -72,7 +72,7 @@ type Result struct {
 	// which lets the server group their results into one round.
 	CheckedAt     time.Time `json:"checked_at"`
 	Healthy       bool      `json:"healthy"`
-	LatencyMillis int       `json:"latency_millis"`
+	LatencyMicros int64     `json:"latency_micros"` // response time in microseconds
 	StatusCode    int       `json:"status_code"`
 	Reason        string    `json:"reason"` // why it failed; empty when healthy
 	Attempts      int       `json:"attempts"`
