@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +121,11 @@ func TestExportCSV(t *testing.T) {
 	}
 
 	rec = b.get(path + "/export.csv")
+	// e.g. attachment; filename="vigil-1-Example-2026-12-14-2216.csv"
+	disposition := rec.Header().Get("Content-Disposition")
+	if !regexp.MustCompile(`filename="vigil-\d+-[A-Za-z0-9-]+-\d{4}-\d{2}-\d{2}-\d{4}\.csv"$`).MatchString(disposition) {
+		t.Errorf("Content-Disposition = %q, want a filename ending in the date and time", disposition)
+	}
 	want := "hour_utc,rounds,up,degraded,down,uptime_percent\n2026-03-01T10:00:00Z,4,3,0,1,75.00\n"
 	if rec.Body.String() != want {
 		t.Errorf("CSV =\n%s\nwant\n%s", rec.Body, want)

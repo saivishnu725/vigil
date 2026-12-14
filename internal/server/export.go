@@ -18,7 +18,9 @@ func (s *Server) handleMonitorExport(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 
-	filename := fmt.Sprintf("vigil-%d-%s.csv", m.ID, safeFilename(m.Name))
+	// The time of the export, in the server's time zone, keeps downloads
+	// made on different days apart: vigil-1-my-site-2026-12-14-2216.csv
+	filename := fmt.Sprintf("vigil-%d-%s-%s.csv", m.ID, safeFilename(m.Name), time.Now().Format("2006-01-02-1504"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 
