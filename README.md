@@ -65,6 +65,33 @@ Ping checks need ICMP. On Linux the probe uses unprivileged ping sockets
 when `net.ipv4.ping_group_range` allows its group, and otherwise needs root
 or `CAP_NET_RAW`.
 
+## Accounts and teams
+
+The person who signs up becomes the **owner** of a new organisation.
+Everything (monitors, regions, alert channels) belongs to the organisation.
+
+Owners invite teammates from **Team**, choosing what they can do:
+
+| Role | Can do |
+|---|---|
+| owner | everything, including **Settings** and **Team** |
+| editor | add and change monitors, regions, alerts and maintenance |
+| viewer | look only |
+
+Things to know:
+
+- **An account belongs to one organisation.** Accepting an invitation
+  creates a new account inside the organisation, so an email that already
+  has a vigil account cannot be invited. Invite a different address.
+- **Invitations** last 7 days. Until they are used they are listed under
+  "Waiting to accept" on the Team page, where an owner can cancel them.
+- **Removing a teammate deletes their account.** They are logged out at
+  once and can no longer log in. Invite the address again to add them back.
+- Owners cannot change their own role or remove themselves.
+
+Without `-smtp-host`, emails (invitations, password resets, alerts) are
+written to the server's log, so you can copy the links from there.
+
 ## Layout
 
 ```
