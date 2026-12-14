@@ -76,3 +76,35 @@ func TestLatencyBelowOneMillisecond(t *testing.T) {
 		t.Errorf("RoundResults = %+v, want latency 300µs", results)
 	}
 }
+
+func TestRecentLatency(t *testing.T) {
+	s := openTest(t)
+	ctx := t.Context()
+	org := newOrg(t, s)
+	region, _, _ := s.CreateRegion(ctx, org, "Mumbai")
+	m := newMonitor(t, s, Monitor{OrgID: org, Name: "site", AllRegions: true})
+	start := time.Now().Truncate(5 * time.Minute).Add(-10 * time.Minute)
+
+	add := func(round int64, at time.Time, healthy bool, latency time.Duration) {
+		s.AddResult(ctx, Result{MonitorID: m.ID, RegionID: region, Round: round, CheckedAt: at, Healthy: healthy, Latency: latency})
+	}
+	add(1, start, true, 100*time.Millisecond)
+	add(2, start.Add(time.Minute), true, 300*time.Millisecond)
+	add(3, start.Add(2*time.Minute), false, 9*time.Second) // failures are left out
+	add(4, start.Add(5*time.Minute), true, 50*time.Millisecond)
+
+	points, err := s.RecentLatency(ctx, m.ID, start.Add(-time.Hour), 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 2 {
+		t.Fatalf("got %d points, want 2: %+v", len(points), points)
+	}
+	first := points[0]
+	if !first.Start.Equal(start) || first.Average != 200*time.Millisecond || first.Max != 300*time.Millisecond {
+		t.Errorf("first point = %+v, want start %v, average 200ms, max 300ms", first, start)
+	}
+	if points[1].Average != 50*time.Millisecond {
+		t.Errorf("second point average = %v, want 50ms", points[1].Average)
+	}
+}

@@ -73,10 +73,11 @@ func (s *Store) Uptime(ctx context.Context, monitorID int64, since time.Time) (p
 	return 100 * float64(available.Int64) / float64(rounds.Int64), true, nil
 }
 
-// LatencyPoint is one region's average response time over one hour.
+// LatencyPoint is one region's average response time over a period: an
+// hour from LatencyHistory, a few minutes from RecentLatency.
 type LatencyPoint struct {
 	RegionID int64
-	Hour     time.Time
+	Start    time.Time // when the period starts
 	Average  time.Duration
 	Max      time.Duration
 }
@@ -90,16 +91,43 @@ func (s *Store) LatencyHistory(ctx context.Context, monitorID int64, since time.
 	if err != nil {
 		return nil, err
 	}
+	return scanLatencyPoints(rows)
+}
+
+// RecentLatency returns a monitor's response times since since, averaged
+// over periods of step (e.g. 5 minutes), oldest first. It reads the raw
+// results, so since must be within RawRetention.
+func (s *Store) RecentLatency(ctx context.Context, monitorID int64, since time.Time, step time.Duration) ([]LatencyPoint, error) {
+	stepSec := int64(step / time.Second)
+	if stepSec <= 0 {
+		stepSec = 1
+	}
+	// checked_at / step * step rounds each time down to the start of its
+	// period (integer division), so results in the same period are grouped.
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT region_id, checked_at / ? * ? AS start, CAST(avg(latency_us) AS INTEGER), max(latency_us)
+		 FROM results
+		 WHERE monitor_id = ? AND healthy = 1 AND checked_at >= ?
+		 GROUP BY region_id, start
+		 ORDER BY start, region_id`, stepSec, stepSec, monitorID, unix(since))
+	if err != nil {
+		return nil, err
+	}
+	return scanLatencyPoints(rows)
+}
+
+// scanLatencyPoints reads rows of (region, start, average µs, max µs).
+func scanLatencyPoints(rows *sql.Rows) ([]LatencyPoint, error) {
 	defer rows.Close()
 
 	var points []LatencyPoint
 	for rows.Next() {
 		var p LatencyPoint
-		var hour, avgUS, maxUS int64
-		if err := rows.Scan(&p.RegionID, &hour, &avgUS, &maxUS); err != nil {
+		var start, avgUS, maxUS int64
+		if err := rows.Scan(&p.RegionID, &start, &avgUS, &maxUS); err != nil {
 			return nil, err
 		}
-		p.Hour = fromUnix(hour)
+		p.Start = fromUnix(start)
 		p.Average = time.Duration(avgUS) * time.Microsecond
 		p.Max = time.Duration(maxUS) * time.Microsecond
 		points = append(points, p)

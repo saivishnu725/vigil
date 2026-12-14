@@ -1,6 +1,7 @@
 package server
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -11,12 +12,12 @@ func TestBuildLatencyChart(t *testing.T) {
 	now := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 	regions := map[int64]store.Region{1: {Name: "Mumbai"}, 2: {Name: "Ohio"}}
 	points := []store.LatencyPoint{
-		{RegionID: 1, Hour: now.Add(-24 * time.Hour), Average: 100 * time.Millisecond},
-		{RegionID: 2, Hour: now.Add(-24 * time.Hour), Average: 200 * time.Millisecond},
-		{RegionID: 1, Hour: now.Add(-12 * time.Hour), Average: 300 * time.Millisecond},
+		{RegionID: 1, Start: now.Add(-24 * time.Hour), Average: 100 * time.Millisecond},
+		{RegionID: 2, Start: now.Add(-24 * time.Hour), Average: 200 * time.Millisecond},
+		{RegionID: 1, Start: now.Add(-12 * time.Hour), Average: 300 * time.Millisecond},
 	}
 
-	chart := buildLatencyChart(points, regions, now, 24*time.Hour)
+	chart := buildLatencyChart(points, regions, now, 24*time.Hour, time.Hour)
 	if len(chart.Series) != 2 {
 		t.Fatalf("got %d lines, want 2", len(chart.Series))
 	}
@@ -24,9 +25,10 @@ func TestBuildLatencyChart(t *testing.T) {
 	if mumbai.Region != "Mumbai" || mumbai.Average != 200*time.Millisecond {
 		t.Errorf("first line = %s avg %v, want Mumbai avg 200ms", mumbai.Region, mumbai.Average)
 	}
-	// The first point is at the left edge, the second half-way across.
-	if mumbai.Points[:4] != "0.0," {
-		t.Errorf("Points = %q, want to start at x=0", mumbai.Points)
+	// Points are drawn in the middle of their hour: the first is half an
+	// hour (1/48 of the width) from the left edge.
+	if !strings.HasPrefix(mumbai.Points, "16.7,") {
+		t.Errorf("Points = %q, want to start at x=16.7", mumbai.Points)
 	}
 	if chart.Max != 330*time.Millisecond {
 		t.Errorf("Max = %v, want 330ms", chart.Max)

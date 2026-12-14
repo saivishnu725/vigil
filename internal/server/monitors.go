@@ -154,6 +154,10 @@ func (s *Server) handleMonitorCreate(w http.ResponseWriter, r *http.Request, use
 	redirectNotice(w, r, fmt.Sprintf("/monitors/%d", id), "Monitor added.")
 }
 
+// recentStep is how much time each point of the last day's response time
+// chart covers.
+const recentStep = 5 * time.Minute
+
 // monitorPage is what the monitor detail template needs.
 type monitorPage struct {
 	Monitor   store.Monitor
@@ -195,12 +199,17 @@ func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user 
 		return
 	}
 
-	// The chart shows the last day by default; ?window=7d shows a week.
-	window := day
+	// The chart shows the last day by default, in 5 minute steps read from
+	// the raw results. ?window=7d shows a week of hourly summaries.
+	now := time.Now()
+	window, step := day, recentStep
+	var points []store.LatencyPoint
 	if r.URL.Query().Get("window") == "7d" {
-		window = week
+		window, step = week, time.Hour
+		points, err = s.store.LatencyHistory(ctx, m.ID, now.Add(-window))
+	} else {
+		points, err = s.store.RecentLatency(ctx, m.ID, now.Add(-window), step)
 	}
-	points, err := s.store.LatencyHistory(ctx, m.ID, time.Now().Add(-window))
 	if err != nil {
 		s.internalError(w, user, err)
 		return
@@ -211,7 +220,7 @@ func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user 
 	}
 
 	data := monitorPage{
-		Chart:     buildLatencyChart(points, regionsByID, time.Now(), window),
+		Chart:     buildLatencyChart(points, regionsByID, now, window, step),
 		Monitor:   m,
 		Regions:   regions,
 		Channels:  channels,

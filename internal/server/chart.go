@@ -33,9 +33,10 @@ type chartSeries struct {
 	Average time.Duration // over the whole window
 }
 
-// buildLatencyChart turns hourly points into chart lines. Times run from
-// now-window on the left to now on the right.
-func buildLatencyChart(points []store.LatencyPoint, regions map[int64]store.Region, now time.Time, window time.Duration) latencyChart {
+// buildLatencyChart turns points into chart lines. Times run from
+// now-window on the left to now on the right. step is how long each point
+// covers; a point is drawn in the middle of its period.
+func buildLatencyChart(points []store.LatencyPoint, regions map[int64]store.Region, now time.Time, window, step time.Duration) latencyChart {
 	chart := latencyChart{Width: chartWidth, Height: chartHeight, Window: window.String()}
 	if len(points) == 0 {
 		return chart
@@ -66,7 +67,8 @@ func buildLatencyChart(points []store.LatencyPoint, regions map[int64]store.Regi
 		var coords []string
 		var total time.Duration
 		for _, p := range byRegion[regionID] {
-			x := float64(chartWidth) * float64(p.Hour.Sub(start)) / float64(window)
+			middle := p.Start.Add(step / 2)
+			x := float64(chartWidth) * float64(middle.Sub(start)) / float64(window)
 			y := float64(chartHeight) * (1 - float64(p.Average)/float64(chart.Max))
 			coords = append(coords, fmt.Sprintf("%.1f,%.1f", x, y))
 			total += p.Average

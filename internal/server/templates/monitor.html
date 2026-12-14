@@ -36,7 +36,7 @@
     <line x1="0" y1="{{.Height}}" x2="{{.Width}}" y2="{{.Height}}" stroke="#d0d7de"/>
     {{range .Series}}<polyline fill="none" stroke="{{.Color}}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" points="{{.Points}}"/>{{end}}
   </svg>
-  <p class="hint">Top of the chart: {{.Max}}. Hourly averages of healthy checks.</p>
+  <p class="hint">Top of the chart: {{.Max}}. Averages of healthy checks, every 5 minutes for the last day and every hour for the last week.</p>
   <p>{{range .Series}}<span style="color: {{.Color}}">■</span> {{.Region}} (average {{.Average}}) &nbsp; {{end}}</p>
 </div>
 {{else}}<p class="muted">No response times yet.</p>{{end}}
