@@ -1,7 +1,8 @@
 # vigil — Requirements
 
 ## Context
-The user is building vigil, a multi-region uptime monitor, to learn Go. They asked for the requirements written the way a customer would state them: what the system must do, with no tech stack, endpoints or implementation details. The project folder is still empty. This list becomes the backlog the user works through, writing the code themselves (mentor mode).
+
+Building vigil, a multi-region uptime monitor, to learn Go. The requirements are written the way a customer would state them: what the system must do, with no tech stack, endpoints or implementation details.
 
 ---
 
@@ -22,7 +23,7 @@ The user is building vigil, a multi-region uptime monitor, to learn Go. They ask
 10. I can add a checking location (region) through the portal and give it a name like "Mumbai" or "Frankfurt."
 11. A new location joins only after I approve it; strangers can't add locations or send fake results.
 12. I can see every location's status: online, offline, or unhealthy.
-13. I can retire a location and it stops counting immediately.
+13. I can retire a location, and it stops counting immediately.
 14. I can choose which locations check each monitor (all of them by default).
 
 ## 4. Deciding if something is down (the voting)
@@ -65,12 +66,12 @@ The user is building vigil, a multi-region uptime monitor, to learn Go. They ask
 
 ## Suggested build order (learning path)
 - **Milestone 1:** one location checks one web page on a schedule and prints the result (reqs 4, 6, 7, 17).
-- **Milestone 2:** several locations report to a central collector that votes (10–11, 15–16, 19, 22).
+- **Milestone 2:** several locations report to a central collector that votes (10-11, 15-16, 19, 22).
 - **Milestone 3:** states, flap protection and probe self-checks (18, 20, 21).
-- **Milestone 4:** alerts (23–28).
-- **Milestone 5:** portal, accounts and dashboard (1–3, 8, 12–14, 29).
-- **Milestone 6:** history, uptime %, certificates and self-monitoring (9, 30–36).
+- **Milestone 4:** alerts (23-28).
+- **Milestone 5:** portal, accounts and dashboard (1-3, 8, 12-14, 29).
+- **Milestone 6:** history, uptime %, certificates and self-monitoring (9, 30-36).
 - **Milestone 7:** nice-to-haves.
 
 ## Verification
-Each requirement is a testable statement. When a milestone is done, the user demonstrates every requirement it covers (for example: block one location's network and confirm the site is *not* marked down).
+Each requirement is a testable statement. When a milestone is done, I demonstrate every requirement it covers (for example: block one location's network and confirm the site is *not* marked down).

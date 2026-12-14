@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -46,6 +47,13 @@ func run() error {
 	if *serverURL == "" {
 		return errors.New("-server is required")
 	}
+	// Check the fallback settings now: a mistake would otherwise only show
+	// when the server is down, which is when the alert is needed.
+	if *fallbackURL != "" {
+		if err := checkFallback(*fallbackKind, *fallbackURL); err != nil {
+			return err
+		}
+	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
@@ -65,6 +73,22 @@ func run() error {
 		agent.SetFallback(&alert.Sender{HTTP: apiClient}, *fallbackKind, *fallbackURL)
 	}
 	agent.Run(ctx)
+	return nil
+}
+
+// checkFallback reports whether kind and target can be used for the
+// "server unreachable" alert. The probe has no mail settings, so email is
+// not offered.
+func checkFallback(kind, target string) error {
+	switch kind {
+	case alert.KindSlack, alert.KindDiscord, alert.KindWebhook:
+	default:
+		return fmt.Errorf("-fallback-kind %q is not supported; use slack, discord or webhook", kind)
+	}
+	u, err := url.Parse(target)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("-fallback-url %q must be a web address starting with http:// or https://", target)
+	}
 	return nil
 }
 
