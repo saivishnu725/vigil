@@ -220,7 +220,7 @@ func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user 
 	}
 
 	data := monitorPage{
-		Chart:     buildLatencyChart(points, regionsByID, now, window, step),
+		Chart:     buildLatencyChart(points, regionsByID, now, window, step, m.Interval),
 		Monitor:   m,
 		Regions:   regions,
 		Channels:  channels,

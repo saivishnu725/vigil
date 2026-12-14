@@ -32,11 +32,23 @@
 {{with .Data.Chart}}
 {{if .Series}}
 <div class="box">
-  <svg viewBox="0 0 {{.Width}} {{.Height}}" width="100%" role="img" aria-label="Response time by region">
-    <line x1="0" y1="{{.Height}}" x2="{{.Width}}" y2="{{.Height}}" stroke="#d0d7de"/>
-    {{range .Series}}<polyline fill="none" stroke="{{.Color}}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" points="{{.Points}}"/>{{end}}
+  <svg viewBox="0 0 {{.Width}} {{.Height}}" width="100%" role="img" aria-label="Response time by region" class="chart">
+    {{$c := .}}
+    {{range .Gridlines}}
+    <line x1="{{$c.Left}}" y1="{{.Y}}" x2="{{$c.Right}}" y2="{{.Y}}" stroke="#eaeef2"/>
+    <text x="{{$c.TextRight}}" y="{{.Y}}" text-anchor="end" dominant-baseline="middle">{{.Text}}</text>
+    {{end}}
+    <line x1="{{.Left}}" y1="{{.Bottom}}" x2="{{.Right}}" y2="{{.Bottom}}" stroke="#d0d7de"/>
+    {{range .Times}}
+    <line x1="{{.X}}" y1="{{$c.Bottom}}" x2="{{.X}}" y2="{{$c.TickBottom}}" stroke="#d0d7de"/>
+    <text x="{{.X}}" y="{{$c.TextBelow}}" text-anchor="middle">{{.Text}}</text>
+    {{end}}
+    {{range .Series}}{{$color := .Color}}
+    {{range .Lines}}<polyline fill="none" stroke="{{$color}}" stroke-width="2" stroke-linejoin="round" points="{{.}}"/>{{end}}
+    {{range .Dots}}<circle cx="{{.X}}" cy="{{.Y}}" r="3" fill="{{$color}}"/>{{end}}
+    {{end}}
   </svg>
-  <p class="hint">Top of the chart: {{.Max}}. Averages of healthy checks, every 5 minutes for the last day and every hour for the last week.</p>
+  <p class="hint">Averages of healthy checks, every 5 minutes for the last day and every hour for the last week.</p>
   <p>{{range .Series}}<span style="color: {{.Color}}">■</span> {{.Region}} (average {{.Average}}) &nbsp; {{end}}</p>
 </div>
 {{else}}<p class="muted">No response times yet.</p>{{end}}
