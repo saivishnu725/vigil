@@ -24,13 +24,13 @@ bin/vigil-server -addr :8080 -db vigil.db -base-url https://vigil.example.com
 
 Open the portal, sign up, then add regions, alert channels and monitors.
 
-| Flag | Default | Meaning |
-|---|---|---|
-| `-addr` | `:8080` | address to listen on |
-| `-db` | `vigil.db` | SQLite database file (all settings and history) |
-| `-base-url` | `http://localhost:8080` | address users open; used in emailed links. `https://` turns on secure cookies |
-| `-smtp-host`, `-smtp-port`, `-smtp-user`, `-smtp-from` | | mail server for email alerts, password resets and invitations. Password from `VIGIL_SMTP_PASSWORD`. Without `-smtp-host` emails are only logged |
-| `-heartbeat-url` | | fetched every minute so an outside service (e.g. healthchecks.io) can alert you if the server dies |
+| Flag                                                   | Default                 | Meaning                                                                                                                                         |
+| ------------------------------------------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-addr`                                                | `:8080`                 | address to listen on                                                                                                                            |
+| `-db`                                                  | `vigil.db`              | SQLite database file (all settings and history)                                                                                                 |
+| `-base-url`                                            | `http://localhost:8080` | address users open; used in emailed links. `https://` turns on secure cookies                                                                   |
+| `-smtp-host`, `-smtp-port`, `-smtp-user`, `-smtp-from` |                         | mail server for email alerts, password resets and invitations. Password from `VIGIL_SMTP_PASSWORD`. Without `-smtp-host` emails are only logged |
+| `-heartbeat-url`                                       |                         | fetched every minute so an outside service (e.g. healthchecks.io) can alert you if the server dies                                              |
 
 `GET /healthz` answers `ok` while the server and database work.
 
@@ -70,13 +70,13 @@ bin/vigil-probe -server http://127.0.0.1:8080 -join <code> -key-file mumbai.key
 bin/vigil-probe -server http://127.0.0.1:8080 -join <code> -key-file frankfurt.key
 ```
 
-| Flag | Default | Meaning |
-|---|---|---|
-| `-server` | | vigil-server address (required) |
-| `-join` | | one-time join code from the portal (first run only) |
-| `-key-file` | `vigil-probe.key` | where the region key is kept |
-| `-canaries` | `1.1.1.1:443,8.8.8.8:443,9.9.9.9:443` | used to tell whether the probe itself is online |
-| `-fallback-url`, `-fallback-kind` | | chat or webhook URL alerted when the server is unreachable for 5 minutes |
+| Flag                              | Default                               | Meaning                                                                  |
+| --------------------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
+| `-server`                         |                                       | vigil-server address (required)                                          |
+| `-join`                           |                                       | one-time join code from the portal (first run only)                      |
+| `-key-file`                       | `vigil-probe.key`                     | where the region key is kept                                             |
+| `-canaries`                       | `1.1.1.1:443,8.8.8.8:443,9.9.9.9:443` | used to tell whether the probe itself is online                          |
+| `-fallback-url`, `-fallback-kind` |                                       | chat or webhook URL alerted when the server is unreachable for 5 minutes |
 
 Ping checks need ICMP. On Linux the probe uses unprivileged ping sockets
 when `net.ipv4.ping_group_range` allows its group, and otherwise needs root
@@ -89,11 +89,11 @@ Everything (monitors, regions, alert channels) belongs to the organisation.
 
 Owners invite teammates from **Team**, choosing what they can do:
 
-| Role | Can do |
-|---|---|
-| owner | everything, including **Settings** and **Team** |
+| Role   | Can do                                                   |
+| ------ | -------------------------------------------------------- |
+| owner  | everything, including **Settings** and **Team**          |
 | editor | add and change monitors, regions, alerts and maintenance |
-| viewer | look only |
+| viewer | look only                                                |
 
 Things to know:
 
@@ -109,17 +109,14 @@ Things to know:
 Without `-smtp-host`, emails (invitations, password resets, alerts) are
 written to the server's log, so you can copy the links from there.
 
-## Layout
+## License
 
-```
-cmd/vigil-server   server entry point
-cmd/vigil-probe    probe entry point
-internal/check     the checks: http, tcp, dns, ping
-internal/probe     scheduler, server client and self-check used by the probe
-internal/api       JSON messages shared by probe and server
-internal/vote      quorum voting and flap protection (pure logic)
-internal/alert     email, Slack, Discord and webhook delivery
-internal/auth      tokens and password hashing
-internal/store     SQLite storage and migrations
-internal/server    HTTP handlers, portal templates and background jobs
-```
+This project is licensed under the **GNU General Public License v2.0**.
+
+See the `LICENSE` file for details.
+
+## Author
+
+**Sai Vishnu (svnu)** ([https://svnu.in](https://svnu.in))
+
+Contact me: [root@svnu.in](mailto:root@svnu.in)
