@@ -3,11 +3,13 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,5 +103,55 @@ func TestProbeAPI(t *testing.T) {
 	saved, _ := srv.store.RoundResults(ctx, monitorID, store.Round(at, time.Minute))
 	if len(saved) != 1 {
 		t.Errorf("saved %d results, want 1", len(saved))
+	}
+}
+
+func TestUnsupportedResults(t *testing.T) {
+	srv, _ := newTestServer(t)
+	h := srv.Handler()
+	ctx := t.Context()
+	b := signUp(t, srv, "me@example.com")
+	user, _ := srv.store.UserByEmail(ctx, "me@example.com")
+
+	regionID, code, _ := srv.store.CreateRegion(ctx, user.OrgID, "Heroku")
+	var enrolled api.EnrollResponse
+	call(t, h, "POST", api.PathEnroll, "", api.EnrollRequest{JoinCode: code}, &enrolled)
+	srv.store.ApproveRegion(ctx, user.OrgID, regionID)
+	monitorID, _ := srv.store.CreateMonitor(ctx, store.Monitor{
+		OrgID: user.OrgID, Name: "ping", Kind: check.KindPing, Target: "example.com",
+		Interval: time.Minute, AllRegions: true,
+	})
+
+	// An old probe's request has no "unsupported" field: its failure must
+	// still be saved as a normal failure, as before.
+	old := time.Now().Truncate(time.Minute).Add(-time.Minute)
+	oldJSON := map[string]any{"self_healthy": true, "results": []map[string]any{
+		{"monitor_id": monitorID, "checked_at": old, "healthy": false, "reason": "open ICMP socket: not permitted"},
+	}}
+	if got := call(t, h, "POST", api.PathResults, enrolled.Key, oldJSON, nil); got != http.StatusAccepted {
+		t.Fatalf("old probe results: status %d", got)
+	}
+	if saved, _ := srv.store.RoundResults(ctx, monitorID, store.Round(old, time.Minute)); len(saved) != 1 || saved[0].Unsupported {
+		t.Errorf("old probe result = %+v, want one result, not unsupported", saved)
+	}
+
+	// A new probe marks it.
+	at := old.Add(time.Minute)
+	results := api.ResultsRequest{SelfHealthy: true, Results: []api.Result{
+		{MonitorID: monitorID, CheckedAt: at, Unsupported: true, Reason: "open ICMP socket: not permitted"},
+	}}
+	if got := call(t, h, "POST", api.PathResults, enrolled.Key, results, nil); got != http.StatusAccepted {
+		t.Fatalf("results: status %d", got)
+	}
+	if saved, _ := srv.store.RoundResults(ctx, monitorID, store.Round(at, time.Minute)); len(saved) != 1 || !saved[0].Unsupported {
+		t.Errorf("saved = %+v, want one unsupported result", saved)
+	}
+
+	// The portal shows it on the Regions page and the monitor's page.
+	if body := b.get("/regions").Body.String(); !strings.Contains(body, "<td>ping</td>") {
+		t.Errorf("the Regions page does not say Heroku can't run ping")
+	}
+	if body := b.get(fmt.Sprintf("/monitors/%d", monitorID)).Body.String(); !strings.Contains(body, "can't run this check; not voting") {
+		t.Errorf("the monitor page does not mark Heroku as not voting")
 	}
 }

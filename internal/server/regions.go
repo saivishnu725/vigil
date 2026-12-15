@@ -19,7 +19,8 @@ func (s *Server) regionRoutes(mux *http.ServeMux) {
 // regionRow is one line of the regions table.
 type regionRow struct {
 	store.Region
-	Health string // online, unhealthy or offline; empty unless active
+	Health      string   // online, unhealthy or offline; empty unless active
+	Unsupported []string // kinds of check it cannot run, e.g. "ping"
 }
 
 // regionsPage is what the regions template needs.
@@ -42,9 +43,14 @@ func (s *Server) showRegions(w http.ResponseWriter, r *http.Request, user store.
 		s.internalError(w, user, err)
 		return
 	}
+	unsupported, err := s.store.UnsupportedKinds(r.Context(), user.OrgID)
+	if err != nil {
+		s.internalError(w, user, err)
+		return
+	}
 	now := time.Now()
 	for _, region := range regions {
-		row := regionRow{Region: region}
+		row := regionRow{Region: region, Unsupported: unsupported[region.ID]}
 		if region.Status == store.RegionActive || region.Status == store.RegionPending {
 			row.Health = region.Health(now)
 		}

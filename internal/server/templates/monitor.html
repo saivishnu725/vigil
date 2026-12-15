@@ -67,7 +67,7 @@
     {{if $m.MaxLatency}}, within {{$m.MaxLatency}}{{end}}
   </td></tr>
   <tr><th>Down when</th><td>{{if $m.Quorum}}{{$m.Quorum}} regions agree{{else}}a majority of regions agree{{end}}, {{$m.Confirmations}} checks in a row</td></tr>
-  <tr><th>Checked from</th><td>{{range $i, $r := .Data.Regions}}{{if $i}}, {{end}}{{$r.Name}}{{else}}<span class="muted">no active regions</span>{{end}}</td></tr>
+  <tr><th>Checked from</th><td>{{range $i, $r := .Data.Regions}}{{if $i}}, {{end}}{{$r.Name}}{{if index $.Data.Abstaining $r.ID}} <span class="muted">(can't run this check; not voting)</span>{{end}}{{else}}<span class="muted">no active regions</span>{{end}}</td></tr>
   <tr><th>Alerts go to</th><td>{{range $i, $c := .Data.Channels}}{{if $i}}, {{end}}{{$c.Name}}{{else}}<span class="muted">nowhere</span>{{end}}</td></tr>
 </table>
 {{end}}

@@ -160,13 +160,15 @@ const recentStep = 5 * time.Minute
 
 // monitorPage is what the monitor detail template needs.
 type monitorPage struct {
-	Monitor   store.Monitor
-	Regions   []store.Region // the regions that check it
-	Channels  []store.Channel
-	Incidents []store.Incident
-	Uptime    uptimeSummary
-	Chart     latencyChart
-	Windows   []string // response time chart windows to choose from
+	Monitor store.Monitor
+	Regions []store.Region // the regions that check it
+	// Abstaining holds the IDs of those regions that cannot run its check.
+	Abstaining map[int64]bool
+	Channels   []store.Channel
+	Incidents  []store.Incident
+	Uptime     uptimeSummary
+	Chart      latencyChart
+	Windows    []string // response time chart windows to choose from
 }
 
 func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user store.User) {
@@ -214,18 +216,28 @@ func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user 
 		s.internalError(w, user, err)
 		return
 	}
+	unsupported, err := s.store.UnsupportedRegions(ctx, m.ID)
+	if err != nil {
+		s.internalError(w, user, err)
+		return
+	}
+	abstaining := make(map[int64]bool)
+	for _, id := range unsupported {
+		abstaining[id] = true
+	}
 	regionsByID := make(map[int64]store.Region)
 	for _, region := range allRegions {
 		regionsByID[region.ID] = region
 	}
 
 	data := monitorPage{
-		Chart:     buildLatencyChart(points, regionsByID, now, window, step, m.Interval),
-		Monitor:   m,
-		Regions:   regions,
-		Channels:  channels,
-		Incidents: incidents,
-		Uptime:    s.uptimeSummaryFor(ctx, m.ID),
+		Chart:      buildLatencyChart(points, regionsByID, now, window, step, m.Interval),
+		Monitor:    m,
+		Regions:    regions,
+		Abstaining: abstaining,
+		Channels:   channels,
+		Incidents:  incidents,
+		Uptime:     s.uptimeSummaryFor(ctx, m.ID),
 	}
 	s.render(w, "monitor", s.pageFor(r, user, m.Name, data))
 }

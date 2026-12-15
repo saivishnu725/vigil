@@ -10,14 +10,17 @@
 </div>
 {{end}}
 
+<p class="hint">"Can't run" lists check kinds a region's probe is not allowed to run here, such as ping on hosts that block ICMP. It abstains from those monitors' votes instead of reporting them down.</p>
+
 <table>
-  <tr><th>Region</th><th>Status</th><th>Health</th><th>Last seen</th><th></th></tr>
+  <tr><th>Region</th><th>Status</th><th>Health</th><th>Last seen</th><th>Can't run</th><th></th></tr>
   {{range .Data.Regions}}
   <tr>
     <td>{{.Name}}</td>
     <td>{{if eq .Status "waiting"}}waiting for the probe{{else if eq .Status "pending"}}waiting for approval{{else}}{{.Status}}{{end}}</td>
     <td>{{if .Health}}<span class="state health-{{.Health}}">{{.Health}}</span>{{end}}</td>
     <td>{{ago .LastSeen}}</td>
+    <td>{{range $i, $k := .Unsupported}}{{if $i}}, {{end}}{{$k}}{{else}}<span class="muted">–</span>{{end}}</td>
     <td>
       {{if $.User.CanEdit}}
       {{if eq .Status "pending"}}
@@ -31,7 +34,7 @@
     </td>
   </tr>
   {{else}}
-  <tr><td colspan="5" class="muted">No regions yet.</td></tr>
+  <tr><td colspan="6" class="muted">No regions yet.</td></tr>
   {{end}}
 </table>
 
