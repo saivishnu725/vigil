@@ -156,6 +156,8 @@ func (s *Server) handleResults(w http.ResponseWriter, r *http.Request, region st
 			StatusCode: res.StatusCode,
 			Reason:     res.Reason,
 			Attempts:   res.Attempts,
+			// Older probes never set this, so their results vote as before.
+			Unsupported: res.Unsupported,
 		})
 		if err != nil {
 			s.log.Error("save result", "err", err)

@@ -91,13 +91,14 @@ func (s *Server) evaluateMonitor(ctx context.Context, m store.Monitor, regions m
 		}
 
 		// Only active regions vote. A retired region stops counting at once.
+		// A region that cannot run this check (e.g. no ICMP) abstains.
 		var votes []vote.Vote
 		for _, r := range results {
 			region, ok := regions[r.RegionID]
 			if !ok || region.Status != store.RegionActive {
 				continue
 			}
-			votes = append(votes, vote.Vote{Region: region.Name, Healthy: r.Healthy})
+			votes = append(votes, vote.Vote{Region: region.Name, Healthy: r.Healthy, Abstain: r.Unsupported})
 		}
 
 		outcome := vote.Decide(votes, m.Quorum)
@@ -105,6 +106,23 @@ func (s *Server) evaluateMonitor(ctx context.Context, m store.Monitor, regions m
 		if err := s.store.AddRoundSummary(ctx, m.ID, roundStart, outcome.State); err != nil {
 			return err
 		}
+		// Every region that reported abstained: nobody can run this check,
+		// so the last state (maybe "up") would be a guess. Go back to
+		// unknown, like a new monitor, without an alert. A round where
+		// nobody reported at all still keeps the last state, as before.
+		if outcome.State == vote.Unknown && len(outcome.Abstained) > 0 {
+			if m.State != store.StateUnknown {
+				s.log.Warn("no region can run this check; state is unknown",
+					"monitor", m.Name, "abstained", strings.Join(outcome.Abstained, ", "))
+				m.State = store.StateUnknown
+				m.StateSince = now
+			}
+			m.PendingState, m.PendingCount = "", 0
+			m.FailingRegions = ""
+			m.LastRound = round
+			continue
+		}
+
 		oldState := m.State
 		status, changed := vote.Confirm(vote.Status{
 			State:   m.State,
