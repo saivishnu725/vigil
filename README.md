@@ -80,7 +80,9 @@ bin/vigil-probe -server http://127.0.0.1:8080 -join <code> -key-file frankfurt.k
 
 Ping checks need ICMP. On Linux the probe uses unprivileged ping sockets
 when `net.ipv4.ping_group_range` allows its group, and otherwise needs root
-or `CAP_NET_RAW`.
+or `CAP_NET_RAW`. A probe that can do neither (e.g. on Heroku) logs a
+warning once and abstains from ping monitors instead of voting them down;
+the **Regions** page lists it under "Can't run".
 
 ## Accounts and teams
 

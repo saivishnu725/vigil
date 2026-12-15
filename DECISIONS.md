@@ -90,3 +90,20 @@ dead man's switch every minute, /healthz answers load balancers, and each
 probe can alert a chat/webhook URL directly (-fallback-url) when the server
 is unreachable for 5 minutes. offline regions alert every channel of the
 org, separately from monitor alerts.
+
+#### 012: checks a probe cannot run abstain
+
+some hosts (e.g. Heroku dynos) block ICMP, so their probes cannot ping at
+all. counting that as "down" is wrong: with one probe that can ping and two
+that cannot, the two broken probes are a majority (006) and every ping
+monitor would be down for good. so when a probe cannot open any ICMP socket
+it sends the result marked "unsupported", and the server leaves that region
+out of the vote, like a region that did not report: not a failure, and not
+part of the quorum. only a failed socket open counts; DNS errors, timeouts
+and unreachable hosts are still failures. the socket is opened before the
+DNS lookup, so a probe that cannot ping abstains on every target. if every
+region that reported abstained, nobody checked the monitor, so it goes back
+to unknown (no alert) instead of keeping its old state. the portal shows
+which regions can't run which checks. the JSON field is optional: an old
+probe never sends it and an old server ignores it, so either side can be
+upgraded first, but abstaining needs both upgraded.
