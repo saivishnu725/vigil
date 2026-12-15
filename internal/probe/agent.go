@@ -46,13 +46,18 @@ type Agent struct {
 	// What the last sync saw, so only changes are logged.
 	lastStatus   string
 	lastMonitors int
+
+	// Kinds of check this probe cannot run, already logged once. Guarded
+	// by mu.
+	unsupported map[check.Kind]bool
 }
 
 // NewAgent returns an Agent that talks to the server through client and
 // runs HTTP checks with checkClient. canaries are used to tell whether the
 // probe itself is online (see Online).
 func NewAgent(client *Client, checkClient *http.Client, canaries []string, log *slog.Logger) *Agent {
-	a := &Agent{client: client, canaries: canaries, log: log, lastContact: time.Now()}
+	a := &Agent{client: client, canaries: canaries, log: log, lastContact: time.Now(),
+		unsupported: make(map[check.Kind]bool)}
 	a.scheduler = NewScheduler(checkClient, a.addResult)
 	return a
 }
@@ -135,9 +140,10 @@ func (a *Agent) sync(ctx context.Context) {
 //
 // A failure is first double-checked against the canaries. If the probe is
 // offline itself, the failure says nothing about the target and is dropped
-// so it cannot vote.
+// so it cannot vote. A check this probe cannot run at all is sent marked
+// Unsupported, so the server knows to leave this region out of its vote.
 func (a *Agent) addResult(job Job, at time.Time, res check.Result) {
-	if !res.Healthy && !Online(context.Background(), a.canaries) {
+	if !res.Healthy && !res.Unsupported && !Online(context.Background(), a.canaries) {
 		a.log.Warn("dropping failed check: this probe is offline", "target", res.Target)
 		return
 	}
@@ -149,6 +155,12 @@ func (a *Agent) addResult(job Job, at time.Time, res check.Result) {
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+
+	if res.Unsupported && !a.unsupported[job.Spec.Kind] {
+		a.unsupported[job.Spec.Kind] = true // log once, not every round
+		a.log.Warn("this probe cannot run these checks; it will abstain from their votes",
+			"kind", job.Spec.Kind, "err", res.Err)
+	}
 	a.pending = append(a.pending, api.Result{
 		MonitorID:     job.MonitorID,
 		CheckedAt:     at,
@@ -158,6 +170,7 @@ func (a *Agent) addResult(job Job, at time.Time, res check.Result) {
 		Reason:        reason,
 		Attempts:      res.Attempts,
 		CertExpires:   res.CertExpires,
+		Unsupported:   res.Unsupported,
 	})
 	if len(a.pending) > maxPending {
 		a.pending = a.pending[len(a.pending)-maxPending:] // drop the oldest

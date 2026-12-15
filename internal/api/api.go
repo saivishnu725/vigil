@@ -77,6 +77,11 @@ type Result struct {
 	Reason        string    `json:"reason"` // why it failed; empty when healthy
 	Attempts      int       `json:"attempts"`
 	CertExpires   time.Time `json:"cert_expires,omitzero"`
+	// Unsupported is true when the probe cannot run this kind of check at
+	// all (e.g. it may not send pings). The server leaves such a result out
+	// of the vote. Older probes never send it, and older servers ignore it
+	// and see a failure, as before.
+	Unsupported bool `json:"unsupported,omitempty"`
 }
 
 // ResultsRequest sends a batch of results.
