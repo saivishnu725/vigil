@@ -19,7 +19,8 @@ func RunWithRetries(ctx context.Context, client *http.Client, spec Spec, attempt
 	for i := 1; i <= attempts; i++ {
 		res = Run(ctx, client, spec)
 		res.Attempts = i
-		if res.Healthy || i == attempts {
+		// Trying again will not help a check this machine cannot run.
+		if res.Healthy || res.Unsupported || i == attempts {
 			break
 		}
 

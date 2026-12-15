@@ -20,6 +20,12 @@ type Result struct {
 	Reason     string // why it is unhealthy; empty when healthy
 	Attempts   int    // how many tries RunWithRetries made
 
+	// Unsupported is true when this machine cannot run the check at all,
+	// for example a ping where the probe may not open an ICMP socket. Err
+	// says why. Such a result says nothing about the target, so the server
+	// leaves it out of the vote instead of counting it as a failure.
+	Unsupported bool
+
 	// CertExpires is when the site's TLS certificate expires.
 	// It is only set for HTTPS checks.
 	CertExpires time.Time

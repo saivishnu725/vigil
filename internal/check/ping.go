@@ -19,23 +19,33 @@ const protocolICMP = 1
 //
 // It first tries an unprivileged "ping socket", which Linux allows for groups
 // listed in net.ipv4.ping_group_range. If that is not allowed it falls back
-// to a raw socket, which needs root or CAP_NET_RAW.
+// to a raw socket, which needs root or CAP_NET_RAW. If neither can be opened
+// the result is Unsupported: this machine cannot ping anything, which says
+// nothing about host. Every other problem (DNS, timeout, unreachable) is a
+// normal failure.
 func Ping(ctx context.Context, host string, rules Rules) Result {
 	res := Result{Target: host}
+
+	// Open the socket before looking up host, so a machine that cannot
+	// ping reports Unsupported for every target, whatever happens to DNS.
+	conn, raw, err := openICMP()
+	if err != nil {
+		res.Err = fmt.Errorf("open ICMP socket: %w", err)
+		res.Unsupported = true
+		return res
+	}
+	defer conn.Close()
 
 	ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
 	if err != nil {
 		res.Err = err
 		return res
 	}
-	ip := ips[0]
-
-	conn, dst, err := listenICMP(ip)
-	if err != nil {
-		res.Err = fmt.Errorf("open ICMP socket: %w", err)
-		return res
+	// A ping socket is addressed like UDP, a raw socket by IP alone.
+	var dst net.Addr = &net.UDPAddr{IP: ips[0]}
+	if raw {
+		dst = &net.IPAddr{IP: ips[0]}
 	}
-	defer conn.Close()
 
 	if deadline, ok := ctx.Deadline(); ok {
 		conn.SetDeadline(deadline)
@@ -86,16 +96,20 @@ func Ping(ctx context.Context, host string, rules Rules) Result {
 	return res
 }
 
-// listenICMP opens an ICMP socket and returns it with the address type that
-// socket expects for ip.
-func listenICMP(ip net.IP) (*icmp.PacketConn, net.Addr, error) {
+// openICMP opens the socket Ping uses. It is a variable so tests can
+// replace it, since opening a real ICMP socket depends on the machine.
+var openICMP = listenICMP
+
+// listenICMP opens an ICMP socket. The bool is false for an unprivileged
+// ping socket and true for a raw socket.
+func listenICMP() (net.PacketConn, bool, error) {
 	conn, err := icmp.ListenPacket("udp4", "0.0.0.0")
 	if err == nil {
-		return conn, &net.UDPAddr{IP: ip}, nil
+		return conn, false, nil
 	}
-	conn, rawErr := icmp.ListenPacket("ip4:icmp", "0.0.0.0")
+	rawConn, rawErr := icmp.ListenPacket("ip4:icmp", "0.0.0.0")
 	if rawErr == nil {
-		return conn, &net.IPAddr{IP: ip}, nil
+		return rawConn, true, nil
 	}
-	return nil, nil, errors.Join(err, rawErr)
+	return nil, false, errors.Join(err, rawErr)
 }
