@@ -8,6 +8,8 @@ import (
 func TestDecide(t *testing.T) {
 	ok := func(region string) Vote { return Vote{Region: region, Healthy: true} }
 	bad := func(region string) Vote { return Vote{Region: region, Healthy: false} }
+	// abstain is a region that could not run the check (e.g. no ICMP).
+	abstain := func(region string) Vote { return Vote{Region: region, Abstain: true} }
 
 	tests := []struct {
 		name        string
@@ -26,6 +28,11 @@ func TestDecide(t *testing.T) {
 		// reach a quorum of 2.
 		{"only one region reported", []Vote{bad("a")}, 2, Degraded, []string{"a"}},
 		{"single region, majority", []Vote{bad("a")}, 0, Down, []string{"a"}},
+		// Abstaining regions count neither as failures nor toward the quorum.
+		{"two abstain, one up", []Vote{abstain("a"), abstain("b"), ok("c")}, 0, Up, nil},
+		{"two abstain, one down", []Vote{abstain("a"), abstain("b"), bad("c")}, 0, Down, []string{"c"}},
+		{"all abstain", []Vote{abstain("a"), abstain("b"), abstain("c")}, 0, Unknown, nil},
+		{"abstain does not lower a fixed quorum", []Vote{abstain("a"), bad("b"), ok("c")}, 2, Degraded, []string{"b"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -37,5 +44,20 @@ func TestDecide(t *testing.T) {
 				t.Errorf("Failing = %v, want %v", got.Failing, tt.wantFailing)
 			}
 		})
+	}
+}
+
+func TestDecideAbstained(t *testing.T) {
+	got := Decide([]Vote{
+		{Region: "heroku-1", Abstain: true},
+		{Region: "heroku-2", Abstain: true},
+		{Region: "mumbai", Healthy: false},
+	}, 0)
+	// One of one voting region failed: down, with the other two listed.
+	if got.State != Down || got.Voters != 1 {
+		t.Errorf("State = %q, Voters = %d, want down and 1", got.State, got.Voters)
+	}
+	if !slices.Equal(got.Abstained, []string{"heroku-1", "heroku-2"}) {
+		t.Errorf("Abstained = %v", got.Abstained)
 	}
 }
