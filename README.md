@@ -90,20 +90,17 @@ Add a **Local target** when creating or editing a monitor. It uses the same
 format as the regular target. For a web check, enter the full alternate URL,
 such as `http://192.168.1.20/health`.
 
-Allow that address when starting `vigil-server`. Repeat the flag for each
-address you want to allow.
+Open the monitor as an owner or editor, choose an approved **Probe**, and
+click **Local**. Use a probe that can reach the alternate address. The
+probe picks up the request during its next sync (usually within 30 seconds).
+Click **Refresh result** to see its response. Upgrade both the server and
+the probe to use this feature.
 
-```sh
-bin/vigil-server -db vigil.db -local-target http://192.168.1.20/health
-```
-
-Open the monitor as an owner or editor and click **Local**. The server
-runs one check with the monitor's usual timeout and health rules. HTTP
-checks show the response from the configured address without following
-redirects. A passing check against the origin while the public address is
-failing can help narrow the problem to DNS or another part of the public
-route. Local results appear on the monitor page and do not count toward
-uptime, votes or alerts.
+The selected probe uses the monitor's usual timeout and health rules.
+An HTTP check reports the response from the alternate address directly,
+including any redirect status. A passing check against the origin while
+the public address is failing can help narrow the problem to DNS or
+another part of the public route. Local results are for diagnosis.
 
 ## Accounts and teams
 
