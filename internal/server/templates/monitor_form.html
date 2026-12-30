@@ -21,6 +21,10 @@
   <input type="text" id="target" name="target" value="{{$m.Target}}" placeholder="https://example.com" required>
   <p class="hint">A URL for http, host:port for tcp, a host name for dns and ping.</p>
 
+  <label for="alternate_target">Alternate target</label>
+  <input type="text" id="alternate_target" name="alternate_target" value="{{$m.AlternateTarget}}">
+  <p class="hint">Optional address for probes set to Local. Use the same format as the regular target.</p>
+
   <label for="interval">Check every</label>
   <select id="interval" name="interval">
     {{$current := seconds $m.Interval}}
@@ -55,9 +59,22 @@
 
   <h2>Regions</h2>
   <label class="inline"><input type="checkbox" name="all_regions" {{if $m.AllRegions}}checked{{end}}> Check from every region</label>
-  <p class="hint">Or untick that and pick regions:</p>
-  {{range .Data.Regions}}
-  <label class="inline"><input type="checkbox" name="regions" value="{{.ID}}" {{if contains $m.RegionIDs .ID}}checked{{end}}> {{.Name}}</label>
+  {{if .Data.Regions}}
+  <p class="hint">To check from specific probes, untick the box above and select them below.</p>
+  <table>
+    <tr><th scope="col">Probe</th><th scope="col">Mode</th></tr>
+    {{range .Data.Regions}}
+    <tr>
+      <td><label class="inline"><input type="checkbox" name="regions" value="{{.ID}}" {{if contains $m.RegionIDs .ID}}checked{{end}}> {{.Name}}</label></td>
+      <td>
+        <select name="alternate_regions" aria-label="Mode for {{.Name}}">
+          <option value="">Remote</option>
+          <option value="{{.ID}}"{{if contains $m.AlternateRegionIDs .ID}} selected{{end}}>Local</option>
+        </select>
+      </td>
+    </tr>
+    {{end}}
+  </table>
   {{else}}<p class="muted">No regions yet. <a href="/regions">Add one</a>.</p>{{end}}
 
   <h2>Alerts</h2>

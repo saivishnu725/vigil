@@ -1,12 +1,16 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/saivishnu725/vigil/internal/api"
+	"github.com/saivishnu725/vigil/internal/store"
 )
 
 // monitorValues is a valid monitor form.
@@ -66,6 +70,90 @@ func TestMonitorPages(t *testing.T) {
 	}
 	if rec := b.get(path); rec.Code != http.StatusNotFound {
 		t.Errorf("after delete: status %d, want 404", rec.Code)
+	}
+}
+
+func TestMonitorProbeTargets(t *testing.T) {
+	srv, _ := newTestServer(t)
+	b := signUp(t, srv, "me@example.com")
+	ctx := t.Context()
+	user, err := srv.store.UserByEmail(ctx, "me@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addProbe := func(name string) (int64, string) {
+		t.Helper()
+		id, code, err := srv.store.CreateRegion(ctx, user.OrgID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, key, err := srv.store.EnrollRegion(ctx, code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.store.ApproveRegion(ctx, user.OrgID, id); err != nil {
+			t.Fatal(err)
+		}
+		return id, key
+	}
+	officeID, officeKey := addProbe("Office")
+	_, remoteKey := addProbe("Mumbai")
+
+	v := monitorValues()
+	v.Set("alternate_regions", fmt.Sprint(officeID))
+	if rec := b.post("/monitors", v); rec.Code != http.StatusBadRequest {
+		t.Fatalf("Local without an alternate target: status %d, want 400", rec.Code)
+	}
+	v.Set("alternate_target", "http://192.0.2.10/health")
+	rec := b.post("/monitors", v)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create: status %d\n%s", rec.Code, rec.Body)
+	}
+	path, _, _ := strings.Cut(rec.Header().Get("Location"), "?")
+	if body := b.get(path + "/edit").Body.String(); !strings.Contains(body, fmt.Sprintf(`value="%d" selected>Local`, officeID)) {
+		t.Error("the selected Local mode is missing from the edit form")
+	}
+
+	h := srv.Handler()
+	checkTarget := func(key, target string) api.Monitor {
+		t.Helper()
+		var resp api.MonitorsResponse
+		if code := call(t, h, "GET", api.PathMonitors, key, nil, &resp); code != http.StatusOK ||
+			len(resp.Monitors) != 1 || resp.Monitors[0].Target != target {
+			t.Fatalf("work = %+v, status %d, want one monitor with target %s", resp, code, target)
+		}
+		return resp.Monitors[0]
+	}
+	office := checkTarget(officeKey, v.Get("alternate_target"))
+	remote := checkTarget(remoteKey, v.Get("target"))
+	if office.ID != remote.ID || office.IntervalSeconds != remote.IntervalSeconds {
+		t.Fatal("both probes should receive the same monitor and interval")
+	}
+	now := time.Now()
+	req := api.ResultsRequest{
+		SelfHealthy: true,
+		Results:     []api.Result{{MonitorID: office.ID, CheckedAt: now, Healthy: true}},
+	}
+	for _, key := range []string{officeKey, remoteKey} {
+		if code := call(t, h, "POST", api.PathResults, key, req, nil); code != http.StatusAccepted {
+			t.Fatalf("report: status %d", code)
+		}
+	}
+	results, err := srv.store.RoundResults(ctx, office.ID, store.Round(now, time.Minute))
+	if err != nil || len(results) != 2 {
+		t.Fatalf("round has %d results, want one per probe, err = %v", len(results), err)
+	}
+
+	v.Del("alternate_regions")
+	v.Del("all_regions")
+	v.Set("regions", fmt.Sprint(officeID))
+	if rec := b.post(path, v); rec.Code != http.StatusSeeOther {
+		t.Fatalf("edit: status %d\n%s", rec.Code, rec.Body)
+	}
+	checkTarget(officeKey, v.Get("target"))
+	var resp api.MonitorsResponse
+	if code := call(t, h, "GET", api.PathMonitors, remoteKey, nil, &resp); code != http.StatusOK || len(resp.Monitors) != 0 {
+		t.Errorf("unselected probe: status %d, work %+v", code, resp)
 	}
 }
 

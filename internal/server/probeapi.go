@@ -103,7 +103,7 @@ func (s *Server) handleMonitors(w http.ResponseWriter, r *http.Request, region s
 		resp.Monitors = append(resp.Monitors, api.Monitor{
 			ID:               m.ID,
 			Kind:             string(m.Kind),
-			Target:           m.Target,
+			Target:           m.TargetForRegion(region.ID),
 			IntervalSeconds:  int(m.Interval / time.Second),
 			TimeoutMillis:    int(m.Timeout.Milliseconds()),
 			ExpectedStatus:   m.ExpectedStatus,

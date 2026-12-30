@@ -329,22 +329,27 @@ func (s *Server) loadMonitor(w http.ResponseWriter, r *http.Request, user store.
 // The monitor is returned even when invalid, so the form can be shown again.
 func monitorFromForm(r *http.Request) (store.Monitor, string) {
 	m := store.Monitor{
-		Name:           strings.TrimSpace(r.FormValue("name")),
-		Group:          strings.TrimSpace(r.FormValue("group")),
-		Public:         r.FormValue("public") == "on",
-		Kind:           check.Kind(r.FormValue("kind")),
-		Target:         strings.TrimSpace(r.FormValue("target")),
-		Interval:       time.Duration(formInt(r, "interval")) * time.Second,
-		Timeout:        time.Duration(formInt(r, "timeout")) * time.Second,
-		ExpectedStatus: formInt(r, "expected_status"),
-		Keyword:        r.FormValue("keyword"),
-		MaxLatency:     time.Duration(formInt(r, "max_latency")) * time.Millisecond,
-		Quorum:         formInt(r, "quorum"),
-		Confirmations:  formInt(r, "confirmations"),
-		AllRegions:     r.FormValue("all_regions") == "on",
-		RegionIDs:      formIDs(r, "regions"),
-		ChannelIDs:     formIDs(r, "channels"),
+		Name:               strings.TrimSpace(r.FormValue("name")),
+		Group:              strings.TrimSpace(r.FormValue("group")),
+		Public:             r.FormValue("public") == "on",
+		Kind:               check.Kind(r.FormValue("kind")),
+		Target:             strings.TrimSpace(r.FormValue("target")),
+		AlternateTarget:    strings.TrimSpace(r.FormValue("alternate_target")),
+		Interval:           time.Duration(formInt(r, "interval")) * time.Second,
+		Timeout:            time.Duration(formInt(r, "timeout")) * time.Second,
+		ExpectedStatus:     formInt(r, "expected_status"),
+		Keyword:            r.FormValue("keyword"),
+		MaxLatency:         time.Duration(formInt(r, "max_latency")) * time.Millisecond,
+		Quorum:             formInt(r, "quorum"),
+		Confirmations:      formInt(r, "confirmations"),
+		AllRegions:         r.FormValue("all_regions") == "on",
+		RegionIDs:          formIDs(r, "regions"),
+		AlternateRegionIDs: formIDs(r, "alternate_regions"),
+		ChannelIDs:         formIDs(r, "channels"),
 	}
+	m.AlternateRegionIDs = slices.DeleteFunc(m.AlternateRegionIDs, func(id int64) bool {
+		return !m.Checks(id)
+	})
 
 	switch {
 	case m.Name == "":
@@ -370,6 +375,13 @@ func monitorFromForm(r *http.Request) (store.Monitor, string) {
 	}
 	if msg := validTarget(m.Kind, m.Target); msg != "" {
 		return m, msg
+	}
+	if m.AlternateTarget != "" {
+		if msg := validTarget(m.Kind, m.AlternateTarget); msg != "" {
+			return m, "Alternate target: " + msg
+		}
+	} else if len(m.AlternateRegionIDs) > 0 {
+		return m, "Enter an alternate target to use Local mode."
 	}
 	return m, ""
 }
