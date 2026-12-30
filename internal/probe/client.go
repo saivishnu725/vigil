@@ -42,16 +42,20 @@ func (c *Client) Heartbeat(ctx context.Context, selfHealthy bool) (api.Heartbeat
 	return resp, err
 }
 
-// Monitors returns the monitors this region must check.
-func (c *Client) Monitors(ctx context.Context) ([]api.Monitor, error) {
+// Monitors returns the scheduled monitors and any manual check for this region.
+func (c *Client) Monitors(ctx context.Context) (api.MonitorsResponse, error) {
 	var resp api.MonitorsResponse
 	err := c.do(ctx, http.MethodGet, api.PathMonitors, nil, &resp)
-	return resp.Monitors, err
+	return resp, err
 }
 
 // SendResults uploads a batch of results.
 func (c *Client) SendResults(ctx context.Context, req api.ResultsRequest) error {
 	return c.do(ctx, http.MethodPost, api.PathResults, req, nil)
+}
+
+func (c *Client) SendLocalResult(ctx context.Context, result api.LocalResult) error {
+	return c.do(ctx, http.MethodPost, api.PathLocalResult, result, nil)
 }
 
 // do sends body as JSON (if not nil) and decodes the response into out

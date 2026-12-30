@@ -22,12 +22,12 @@ func TestClient(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	monitors, err := NewClient(srv.URL, "secret", srv.Client()).Monitors(t.Context())
+	work, err := NewClient(srv.URL, "secret", srv.Client()).Monitors(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(monitors) != 1 || monitors[0].ID != 7 {
-		t.Errorf("monitors = %+v, want one with ID 7", monitors)
+	if len(work.Monitors) != 1 || work.Monitors[0].ID != 7 {
+		t.Errorf("monitors = %+v, want one with ID 7", work.Monitors)
 	}
 
 	_, err = NewClient(srv.URL, "wrong", srv.Client()).Monitors(t.Context())

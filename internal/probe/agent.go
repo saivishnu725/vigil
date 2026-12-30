@@ -47,6 +47,10 @@ type Agent struct {
 	lastStatus   string
 	lastMonitors int
 
+	// One manual check at a time, so it cannot hold up heartbeats or scheduled checks.
+	localID   int64
+	localDone chan error
+
 	// Kinds of check this probe cannot run, already logged once. Guarded
 	// by mu.
 	unsupported map[check.Kind]bool
@@ -120,20 +124,62 @@ func (a *Agent) sync(ctx context.Context) {
 		return
 	}
 
-	monitors, err := a.client.Monitors(ctx)
+	work, err := a.client.Monitors(ctx)
 	if err != nil {
 		a.log.Warn("fetch monitors failed", "err", err)
 		return
 	}
-	if len(monitors) != a.lastMonitors {
-		a.lastMonitors = len(monitors)
-		a.log.Info("checking monitors", "count", len(monitors))
+	if len(work.Monitors) != a.lastMonitors {
+		a.lastMonitors = len(work.Monitors)
+		a.log.Info("checking monitors", "count", len(work.Monitors))
 	}
-	jobs := make([]Job, 0, len(monitors))
-	for _, m := range monitors {
+	jobs := make([]Job, 0, len(work.Monitors))
+	for _, m := range work.Monitors {
 		jobs = append(jobs, jobFromAPI(m))
 	}
 	a.scheduler.Set(ctx, jobs)
+	a.startLocalCheck(ctx, work.LocalCheck)
+}
+
+func (a *Agent) startLocalCheck(ctx context.Context, job *api.LocalCheck) {
+	if a.localDone != nil {
+		select {
+		case err := <-a.localDone:
+			a.localDone = nil
+			if err != nil {
+				a.log.Warn("send local result failed", "err", err)
+				a.localID = 0 // retry if the server still has the request
+			}
+		default:
+			return
+		}
+	}
+	if job == nil || job.ID == a.localID {
+		return
+	}
+
+	a.localID = job.ID
+	done := make(chan error, 1)
+	a.localDone = done
+	go func() {
+		client := *a.scheduler.client
+		client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse // report the alternate address's response
+		}
+		res := check.Run(ctx, &client, jobFromAPI(job.Monitor).Spec)
+		reason := res.Reason
+		if res.Err != nil {
+			reason = res.Err.Error()
+		}
+		done <- a.client.SendLocalResult(ctx, api.LocalResult{
+			ID:            job.ID,
+			Healthy:       res.Healthy,
+			Unsupported:   res.Unsupported,
+			LatencyMicros: res.Latency.Microseconds(),
+			StatusCode:    res.StatusCode,
+			Reason:        reason,
+		})
+	}()
 }
 
 // addResult is the Scheduler's ReportFunc: it buffers a result for flush.

@@ -9,10 +9,11 @@ import "time"
 
 // Paths of the probe API on vigil-server.
 const (
-	PathEnroll    = "/api/v1/enroll"
-	PathHeartbeat = "/api/v1/heartbeat"
-	PathMonitors  = "/api/v1/monitors"
-	PathResults   = "/api/v1/results"
+	PathEnroll      = "/api/v1/enroll"
+	PathHeartbeat   = "/api/v1/heartbeat"
+	PathMonitors    = "/api/v1/monitors"
+	PathResults     = "/api/v1/results"
+	PathLocalResult = "/api/v1/local-result"
 )
 
 // EnrollRequest is sent once by a new probe. JoinCode is shown in the portal
@@ -62,7 +63,24 @@ type Monitor struct {
 
 // MonitorsResponse lists the monitors assigned to the region.
 type MonitorsResponse struct {
-	Monitors []Monitor `json:"monitors"`
+	Monitors   []Monitor   `json:"monitors"`
+	LocalCheck *LocalCheck `json:"local_check,omitempty"`
+}
+
+// LocalCheck is a one-off check for this probe using the alternate target.
+type LocalCheck struct {
+	ID      int64   `json:"id"`
+	Monitor Monitor `json:"monitor"`
+}
+
+// LocalResult is the outcome of a LocalCheck. It never counts in a vote.
+type LocalResult struct {
+	ID            int64  `json:"id"`
+	Healthy       bool   `json:"healthy"`
+	Unsupported   bool   `json:"unsupported,omitempty"`
+	LatencyMicros int64  `json:"latency_micros"`
+	StatusCode    int    `json:"status_code"`
+	Reason        string `json:"reason"`
 }
 
 // Result is the outcome of one scheduled check.
