@@ -26,6 +26,8 @@ type Config struct {
 	// HeartbeatURL, if set, is fetched every minute to tell an outside
 	// "dead man's switch" service that vigil-server is alive.
 	HeartbeatURL string
+	// LocalTargets are the exact addresses the server may check on demand.
+	LocalTargets []string
 }
 
 // Server holds everything the HTTP handlers and background jobs need.
@@ -36,6 +38,8 @@ type Server struct {
 	baseURL       string
 	secureCookies bool // true when the portal is served over HTTPS
 	heartbeatURL  string
+	localTargets  []string
+	localClient   *http.Client
 	templates     map[string]*template.Template
 }
 
@@ -46,6 +50,8 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	baseURL := strings.TrimSuffix(cfg.BaseURL, "/")
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
 	return &Server{
 		store:         cfg.Store,
 		sender:        cfg.Sender,
@@ -53,7 +59,14 @@ func New(cfg Config) (*Server, error) {
 		baseURL:       baseURL,
 		secureCookies: strings.HasPrefix(baseURL, "https://"),
 		heartbeatURL:  cfg.HeartbeatURL,
-		templates:     templates,
+		localTargets:  cfg.LocalTargets,
+		localClient: &http.Client{
+			Transport: transport,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse // only check the approved address
+			},
+		},
+		templates: templates,
 	}, nil
 }
 

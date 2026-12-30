@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -66,6 +67,64 @@ func TestMonitorPages(t *testing.T) {
 	}
 	if rec := b.get(path); rec.Code != http.StatusNotFound {
 		t.Errorf("after delete: status %d, want 404", rec.Code)
+	}
+}
+
+func TestMonitorLocalCheck(t *testing.T) {
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+			w.WriteHeader(http.StatusNoContent)
+		case "/redirect":
+			http.Redirect(w, r, "/health", http.StatusFound)
+		default:
+			t.Errorf("unexpected request to %s", r.URL.Path)
+		}
+	}))
+	defer origin.Close()
+
+	srv, _ := newTestServer(t)
+	srv.localTargets = []string{origin.URL + "/health", origin.URL + "/redirect"}
+	b := signUp(t, srv, "me@example.com")
+	v := monitorValues()
+	v.Set("local_target", "invalid-address")
+	if rec := b.post("/monitors", v); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Local target:") {
+		t.Fatalf("invalid local target: status %d\n%s", rec.Code, rec.Body)
+	}
+
+	v.Set("local_target", origin.URL+"/health")
+	rec := b.post("/monitors", v)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create: status %d\n%s", rec.Code, rec.Body)
+	}
+	path, _, _ := strings.Cut(rec.Header().Get("Location"), "?")
+	if body := b.get(path).Body.String(); !strings.Contains(body, `<button>Local</button>`) {
+		t.Error("monitor detail does not show the Local button")
+	}
+	if rec := b.post(path+"/local", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "HTTP 204") {
+		t.Fatalf("local check: status %d\n%s", rec.Code, rec.Body)
+	}
+	other := signUp(t, srv, "other@example.com")
+	if rec := other.post(path+"/local", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("other org: status %d, want 404", rec.Code)
+	}
+
+	for _, tt := range []struct {
+		target string
+		status int
+		body   string
+	}{
+		{origin.URL + "/redirect", http.StatusOK, "HTTP 302"},
+		{origin.URL + "/unapproved", http.StatusForbidden, ""},
+		{"", http.StatusForbidden, ""},
+	} {
+		v.Set("local_target", tt.target)
+		if rec := b.post(path, v); rec.Code != http.StatusSeeOther {
+			t.Fatalf("update: status %d\n%s", rec.Code, rec.Body)
+		}
+		if rec := b.post(path+"/local", nil); rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.body) {
+			t.Errorf("local check of %q: status %d\n%s", tt.target, rec.Code, rec.Body)
+		}
 	}
 }
 

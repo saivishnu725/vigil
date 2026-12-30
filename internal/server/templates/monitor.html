@@ -20,6 +20,23 @@
 
 {{if not $m.CertExpires.IsZero}}<p>TLS certificate expires {{when $m.CertExpires}}.</p>{{end}}
 
+{{if $m.LocalTarget}}
+<h2>Local check</h2>
+<p>Alternate target <code>{{$m.LocalTarget}}</code></p>
+{{if and .User.CanEdit (not $m.Paused)}}
+  {{if .Data.LocalAllowed}}
+  <form method="post" action="/monitors/{{$m.ID}}/local"><button>Local</button></form>
+  {{else}}<p class="muted">The server operator must allow this address for Local checks.</p>{{end}}
+{{end}}
+{{with .Data.LocalResult}}
+<p><strong>{{if .Unsupported}}Unavailable{{else if .Healthy}}Passed{{else}}Failed{{end}}</strong>
+  {{if .StatusCode}} · HTTP {{.StatusCode}}{{end}}
+  {{if .Latency}} · {{.Latency}}{{end}}
+  {{if .Err}} · {{.Err}}{{else if .Reason}} · {{.Reason}}{{end}}
+</p>
+{{end}}
+{{end}}
+
 <h2>Uptime</h2>
 <table>
   <tr><th>Last day</th><th>Last week</th><th>Last month</th><th>Last year</th></tr>
