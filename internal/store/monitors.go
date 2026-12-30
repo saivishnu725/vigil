@@ -30,6 +30,7 @@ type Monitor struct {
 	// What to check and what counts as healthy.
 	Kind           check.Kind
 	Target         string
+	LocalTarget    string // optional alternate address for a manual local check
 	Interval       time.Duration
 	Timeout        time.Duration
 	ExpectedStatus int
@@ -80,7 +81,7 @@ func (m Monitor) Spec() check.Spec {
 const monitorColumns = `id, org_id, name, kind, target, interval_sec, timeout_ms,
 	expected_status, keyword, max_latency_ms, quorum, confirmations, all_regions,
 	paused, created_at, state, state_since, pending_state, pending_count,
-	last_round, failing_regions, cert_expires_at, cert_warned_days, group_name, public`
+	last_round, failing_regions, cert_expires_at, cert_warned_days, group_name, public, local_target`
 
 // scanMonitor reads one row selected with monitorColumns.
 // It does not load RegionIDs or ChannelIDs.
@@ -90,7 +91,7 @@ func scanMonitor(row interface{ Scan(...any) error }) (Monitor, error) {
 	err := row.Scan(&m.ID, &m.OrgID, &m.Name, &m.Kind, &m.Target, &intervalSec, &timeoutMS,
 		&m.ExpectedStatus, &m.Keyword, &maxLatencyMS, &m.Quorum, &m.Confirmations, &m.AllRegions,
 		&m.Paused, &created, &m.State, &stateSince, &m.PendingState, &m.PendingCount,
-		&m.LastRound, &m.FailingRegions, &certExpires, &m.CertWarnedDays, &m.Group, &m.Public)
+		&m.LastRound, &m.FailingRegions, &certExpires, &m.CertWarnedDays, &m.Group, &m.Public, &m.LocalTarget)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Monitor{}, ErrNotFound
 	}
@@ -182,11 +183,11 @@ func (s *Store) CreateMonitor(ctx context.Context, m Monitor) (int64, error) {
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO monitors (org_id, name, group_name, public, kind, target, interval_sec,
 				timeout_ms, expected_status, keyword, max_latency_ms, quorum, confirmations,
-				all_regions, paused, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				all_regions, paused, created_at, local_target)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			m.OrgID, m.Name, m.Group, m.Public, m.Kind, m.Target, int64(m.Interval/time.Second), m.Timeout.Milliseconds(),
 			m.ExpectedStatus, m.Keyword, m.MaxLatency.Milliseconds(), m.Quorum, m.Confirmations,
-			m.AllRegions, m.Paused, time.Now().Unix())
+			m.AllRegions, m.Paused, time.Now().Unix(), m.LocalTarget)
 		if err != nil {
 			return err
 		}
@@ -208,11 +209,11 @@ func (s *Store) UpdateMonitor(ctx context.Context, m Monitor) error {
 		res, err := tx.ExecContext(ctx,
 			`UPDATE monitors SET name = ?, group_name = ?, public = ?, kind = ?, target = ?, interval_sec = ?,
 				timeout_ms = ?, expected_status = ?, keyword = ?, max_latency_ms = ?, quorum = ?,
-				confirmations = ?, all_regions = ?
+				confirmations = ?, all_regions = ?, local_target = ?
 			 WHERE org_id = ? AND id = ?`,
 			m.Name, m.Group, m.Public, m.Kind, m.Target, int64(m.Interval/time.Second), m.Timeout.Milliseconds(),
 			m.ExpectedStatus, m.Keyword, m.MaxLatency.Milliseconds(), m.Quorum,
-			m.Confirmations, m.AllRegions, m.OrgID, m.ID)
+			m.Confirmations, m.AllRegions, m.LocalTarget, m.OrgID, m.ID)
 		if err != nil {
 			return err
 		}

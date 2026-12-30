@@ -1,0 +1,1 @@
+ALTER TABLE monitors ADD COLUMN local_target TEXT NOT NULL DEFAULT '';
