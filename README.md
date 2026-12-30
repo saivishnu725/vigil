@@ -84,6 +84,27 @@ or `CAP_NET_RAW`. A probe that can do neither (e.g. on Heroku) logs a
 warning once and abstains from ping monitors instead of voting them down;
 the **Regions** page lists it under "Can't run".
 
+## Local checks
+
+Add a **Local target** when creating or editing a monitor. It uses the same
+format as the regular target. For a web check, enter the full alternate URL,
+such as `http://192.168.1.20/health`.
+
+Allow that address when starting `vigil-server`. Repeat the flag for each
+address you want to allow.
+
+```sh
+bin/vigil-server -db vigil.db -local-target http://192.168.1.20/health
+```
+
+Open the monitor as an owner or editor and click **Local**. The server
+runs one check with the monitor's usual timeout and health rules. HTTP
+checks show the response from the configured address without following
+redirects. A passing check against the origin while the public address is
+failing can help narrow the problem to DNS or another part of the public
+route. Local results appear on the monitor page and do not count toward
+uptime, votes or alerts.
+
 ## Accounts and teams
 
 The person who signs up becomes the **owner** of a new organisation.
