@@ -21,10 +21,6 @@
   <input type="text" id="target" name="target" value="{{$m.Target}}" placeholder="https://example.com" required>
   <p class="hint">A URL for http, host:port for tcp, a host name for dns and ping.</p>
 
-  <label for="local_target">Local target</label>
-  <input type="text" id="local_target" name="local_target" value="{{$m.LocalTarget}}">
-  <p class="hint">Optional alternate address for the Local check. Use the same address format as above.</p>
-
   <label for="interval">Check every</label>
   <select id="interval" name="interval">
     {{$current := seconds $m.Interval}}

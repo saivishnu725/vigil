@@ -220,9 +220,6 @@ func (s *Store) UpdateMonitor(ctx context.Context, m Monitor) error {
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM local_checks WHERE monitor_id = ?`, m.ID); err != nil {
-			return err
-		}
 		if err := setMonitorRegions(ctx, tx, m.ID, m.RegionIDs); err != nil {
 			return err
 		}
@@ -243,19 +240,15 @@ func (s *Store) SaveMonitorState(ctx context.Context, m Monitor) error {
 // SetMonitorPaused pauses or resumes a monitor. A paused monitor is not
 // checked and sends no alerts.
 func (s *Store) SetMonitorPaused(ctx context.Context, orgID, id int64, paused bool) error {
-	return s.inTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE monitors SET paused = ? WHERE org_id = ? AND id = ?`, paused, orgID, id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
-		}
-		if paused {
-			_, err = tx.ExecContext(ctx, `DELETE FROM local_checks WHERE monitor_id = ? AND finished_at = 0`, id)
-		}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE monitors SET paused = ? WHERE org_id = ? AND id = ?`, paused, orgID, id)
+	if err != nil {
 		return err
-	})
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // DeleteMonitor removes a monitor and all of its history.

@@ -20,7 +20,6 @@ func (s *Server) probeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+api.PathHeartbeat, s.withRegion(s.handleHeartbeat))
 	mux.HandleFunc("GET "+api.PathMonitors, s.withRegion(s.handleMonitors))
 	mux.HandleFunc("POST "+api.PathResults, s.withRegion(s.handleResults))
-	mux.HandleFunc("POST "+api.PathLocalResult, s.withRegion(s.handleLocalResult))
 }
 
 // regionHandler is a handler that knows which region made the request.
@@ -101,56 +100,18 @@ func (s *Server) handleMonitors(w http.ResponseWriter, r *http.Request, region s
 
 	resp := api.MonitorsResponse{Monitors: []api.Monitor{}}
 	for _, m := range monitors {
-		resp.Monitors = append(resp.Monitors, monitorForProbe(m))
-	}
-	id, m, err := s.store.NextLocalCheck(r.Context(), region, time.Now())
-	if err == nil {
-		resp.LocalCheck = &api.LocalCheck{ID: id, Monitor: monitorForProbe(m)}
-	} else if !errors.Is(err, store.ErrNotFound) {
-		s.log.Error("fetch local check", "err", err)
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
+		resp.Monitors = append(resp.Monitors, api.Monitor{
+			ID:               m.ID,
+			Kind:             string(m.Kind),
+			Target:           m.Target,
+			IntervalSeconds:  int(m.Interval / time.Second),
+			TimeoutMillis:    int(m.Timeout.Milliseconds()),
+			ExpectedStatus:   m.ExpectedStatus,
+			Keyword:          m.Keyword,
+			MaxLatencyMillis: int(m.MaxLatency.Milliseconds()),
+		})
 	}
 	writeJSON(w, http.StatusOK, resp)
-}
-
-func monitorForProbe(m store.Monitor) api.Monitor {
-	return api.Monitor{
-		ID:               m.ID,
-		Kind:             string(m.Kind),
-		Target:           m.Target,
-		IntervalSeconds:  int(m.Interval / time.Second),
-		TimeoutMillis:    int(m.Timeout.Milliseconds()),
-		ExpectedStatus:   m.ExpectedStatus,
-		Keyword:          m.Keyword,
-		MaxLatencyMillis: int(m.MaxLatency.Milliseconds()),
-	}
-}
-
-func (s *Server) handleLocalResult(w http.ResponseWriter, r *http.Request, region store.Region) {
-	if region.Status != store.RegionActive {
-		writeError(w, http.StatusForbidden, "region is waiting for approval")
-		return
-	}
-	var req api.LocalResult
-	if err := readJSON(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
-		return
-	}
-	err := s.store.FinishLocalCheck(r.Context(), req.ID, store.LocalCheck{
-		RegionID:    region.ID,
-		Healthy:     req.Healthy,
-		Unsupported: req.Unsupported,
-		Latency:     time.Duration(req.LatencyMicros) * time.Microsecond,
-		StatusCode:  req.StatusCode,
-		Reason:      req.Reason,
-	}, time.Now())
-	if err != nil {
-		s.log.Error("save local result", "err", err)
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
-	}
-	writeJSON(w, http.StatusAccepted, struct{}{})
 }
 
 func (s *Server) handleResults(w http.ResponseWriter, r *http.Request, region store.Region) {

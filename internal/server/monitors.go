@@ -1,7 +1,6 @@
 package server
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -60,7 +59,6 @@ func (s *Server) monitorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /monitors/{id}/edit", s.requireEditor(s.handleMonitorEdit))
 	mux.HandleFunc("GET /monitors/{id}/export.csv", s.requireUser(s.handleMonitorExport))
 	mux.HandleFunc("POST /monitors/{id}", s.requireEditor(s.handleMonitorUpdate))
-	mux.HandleFunc("POST /monitors/{id}/local", s.requireEditor(s.handleMonitorLocal))
 	mux.HandleFunc("POST /monitors/{id}/pause", s.requireEditor(s.handleMonitorPause))
 	mux.HandleFunc("POST /monitors/{id}/resume", s.requireEditor(s.handleMonitorResume))
 	mux.HandleFunc("POST /monitors/{id}/delete", s.requireEditor(s.handleMonitorDelete))
@@ -165,16 +163,12 @@ type monitorPage struct {
 	Monitor store.Monitor
 	Regions []store.Region // the regions that check it
 	// Abstaining holds the IDs of those regions that cannot run its check.
-	Abstaining   map[int64]bool
-	Channels     []store.Channel
-	Incidents    []store.Incident
-	Uptime       uptimeSummary
-	Chart        latencyChart
-	Windows      []string // response time chart windows to choose from
-	LocalProbes  []store.Region
-	LocalCheck   *store.LocalCheck
-	LocalProbe   string
-	LocalExpired bool
+	Abstaining map[int64]bool
+	Channels   []store.Channel
+	Incidents  []store.Incident
+	Uptime     uptimeSummary
+	Chart      latencyChart
+	Windows    []string // response time chart windows to choose from
 }
 
 func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user store.User) {
@@ -245,41 +239,7 @@ func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user 
 		Incidents:  incidents,
 		Uptime:     s.uptimeSummaryFor(ctx, m.ID),
 	}
-	if m.LocalTarget != "" {
-		for _, region := range allRegions {
-			if region.Status == store.RegionActive {
-				data.LocalProbes = append(data.LocalProbes, region)
-			}
-		}
-		local, err := s.store.LocalCheck(ctx, m.ID)
-		if err == nil {
-			probe := regionsByID[local.RegionID]
-			data.LocalCheck = &local
-			data.LocalProbe = probe.Name
-			data.LocalExpired = now.Sub(local.RequestedAt) >= store.LocalCheckWait || probe.Status == store.RegionRetired
-		} else if !errors.Is(err, store.ErrNotFound) {
-			s.internalError(w, user, err)
-			return
-		}
-	}
 	s.render(w, "monitor", s.pageFor(r, user, m.Name, data))
-}
-
-func (s *Server) handleMonitorLocal(w http.ResponseWriter, r *http.Request, user store.User) {
-	m, ok := s.loadMonitor(w, r, user)
-	if !ok {
-		return
-	}
-	regionID, err := strconv.ParseInt(r.FormValue("region"), 10, 64)
-	if err != nil {
-		s.renderError(w, http.StatusBadRequest, user)
-		return
-	}
-	if err := s.store.QueueLocalCheck(r.Context(), user.OrgID, m.ID, regionID, time.Now()); err != nil {
-		s.notFoundOr(w, user, err)
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/monitors/%d#local", m.ID), http.StatusSeeOther)
 }
 
 func (s *Server) handleMonitorEdit(w http.ResponseWriter, r *http.Request, user store.User) {
@@ -374,7 +334,6 @@ func monitorFromForm(r *http.Request) (store.Monitor, string) {
 		Public:         r.FormValue("public") == "on",
 		Kind:           check.Kind(r.FormValue("kind")),
 		Target:         strings.TrimSpace(r.FormValue("target")),
-		LocalTarget:    strings.TrimSpace(r.FormValue("local_target")),
 		Interval:       time.Duration(formInt(r, "interval")) * time.Second,
 		Timeout:        time.Duration(formInt(r, "timeout")) * time.Second,
 		ExpectedStatus: formInt(r, "expected_status"),
@@ -411,11 +370,6 @@ func monitorFromForm(r *http.Request) (store.Monitor, string) {
 	}
 	if msg := validTarget(m.Kind, m.Target); msg != "" {
 		return m, msg
-	}
-	if m.LocalTarget != "" {
-		if msg := validTarget(m.Kind, m.LocalTarget); msg != "" {
-			return m, "Local target: " + msg
-		}
 	}
 	return m, ""
 }
