@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -8,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/saivishnu725/vigil/internal/api"
+	"github.com/saivishnu725/vigil/internal/probe"
 )
 
 // monitorValues is a valid monitor form.
@@ -71,60 +76,107 @@ func TestMonitorPages(t *testing.T) {
 }
 
 func TestMonitorLocalCheck(t *testing.T) {
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/health":
+	srv, _ := newTestServer(t)
+	b := signUp(t, srv, "me@example.com")
+	other := signUp(t, srv, "other@example.com")
+	ctx := t.Context()
+
+	addProbe := func(email, name string) (int64, string) {
+		t.Helper()
+		user, err := srv.store.UserByEmail(ctx, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, code, err := srv.store.CreateRegion(ctx, user.OrgID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, key, err := srv.store.EnrollRegion(ctx, code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.store.ApproveRegion(ctx, user.OrgID, id); err != nil {
+			t.Fatal(err)
+		}
+		return id, key
+	}
+	localID, localKey := addProbe("me@example.com", "Office")
+	publicID, publicKey := addProbe("me@example.com", "Mumbai")
+	otherID, _ := addProbe("other@example.com", "Other org")
+
+	resultPosted := make(chan struct{}, 1)
+	h := srv.Handler()
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
 			w.WriteHeader(http.StatusNoContent)
-		case "/redirect":
-			http.Redirect(w, r, "/health", http.StatusFound)
-		default:
-			t.Errorf("unexpected request to %s", r.URL.Path)
+			return
+		}
+		h.ServeHTTP(w, r)
+		if r.URL.Path == api.PathLocalResult && r.Header.Get("Authorization") == "Bearer "+localKey {
+			resultPosted <- struct{}{}
 		}
 	}))
-	defer origin.Close()
+	defer httpServer.Close()
 
-	srv, _ := newTestServer(t)
-	srv.localTargets = []string{origin.URL + "/health", origin.URL + "/redirect"}
-	b := signUp(t, srv, "me@example.com")
 	v := monitorValues()
+	v.Del("all_regions")
+	v.Set("regions", fmt.Sprint(publicID))
 	v.Set("local_target", "invalid-address")
 	if rec := b.post("/monitors", v); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Local target:") {
-		t.Fatalf("invalid local target: status %d\n%s", rec.Code, rec.Body)
+		t.Fatalf("invalid local target: status %d", rec.Code)
 	}
-
-	v.Set("local_target", origin.URL+"/health")
+	v.Set("local_target", httpServer.URL+"/health")
 	rec := b.post("/monitors", v)
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("create: status %d\n%s", rec.Code, rec.Body)
+		t.Fatalf("create: status %d", rec.Code)
 	}
 	path, _, _ := strings.Cut(rec.Header().Get("Location"), "?")
-	if body := b.get(path).Body.String(); !strings.Contains(body, `<button>Local</button>`) {
-		t.Error("monitor detail does not show the Local button")
+	body := b.get(path).Body.String()
+	if !strings.Contains(body, "<button>Local</button>") || !strings.Contains(body, ">Office</option>") {
+		t.Error("the page should offer the Local button and the Office probe")
 	}
-	if rec := b.post(path+"/local", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "HTTP 204") {
-		t.Fatalf("local check: status %d\n%s", rec.Code, rec.Body)
-	}
-	other := signUp(t, srv, "other@example.com")
-	if rec := other.post(path+"/local", nil); rec.Code != http.StatusNotFound {
-		t.Errorf("other org: status %d, want 404", rec.Code)
+	if rec := b.post(path+"/local", url.Values{"region": {fmt.Sprint(otherID)}}); rec.Code != http.StatusNotFound {
+		t.Errorf("queue for another org's probe: got %d, want 404", rec.Code)
 	}
 
-	for _, tt := range []struct {
-		target string
-		status int
-		body   string
-	}{
-		{origin.URL + "/redirect", http.StatusOK, "HTTP 302"},
-		{origin.URL + "/unapproved", http.StatusForbidden, ""},
-		{"", http.StatusForbidden, ""},
-	} {
-		v.Set("local_target", tt.target)
-		if rec := b.post(path, v); rec.Code != http.StatusSeeOther {
-			t.Fatalf("update: status %d\n%s", rec.Code, rec.Body)
-		}
-		if rec := b.post(path+"/local", nil); rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.body) {
-			t.Errorf("local check of %q: status %d\n%s", tt.target, rec.Code, rec.Body)
-		}
+	form := url.Values{"region": {fmt.Sprint(localID)}}
+	if rec := other.post(path+"/local", form); rec.Code != http.StatusNotFound {
+		t.Errorf("queue for another org's monitor: got %d, want 404", rec.Code)
+	}
+	if rec := b.post(path+"/local", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("queue: status %d", rec.Code)
+	}
+	if body := b.get(path).Body.String(); !strings.Contains(body, "Waiting for <strong>Office</strong>") {
+		t.Error("the pending check should name the chosen probe")
+	}
+	var localWork, publicWork api.MonitorsResponse
+	call(t, h, "GET", api.PathMonitors, localKey, nil, &localWork)
+	call(t, h, "GET", api.PathMonitors, publicKey, nil, &publicWork)
+	if localWork.LocalCheck == nil || localWork.LocalCheck.Monitor.Target != v.Get("local_target") || len(localWork.Monitors) != 0 {
+		t.Fatalf("Office work = %+v, want only a manual check of the alternate address", localWork)
+	}
+	if publicWork.LocalCheck != nil || len(publicWork.Monitors) != 1 || publicWork.Monitors[0].Target != v.Get("target") {
+		t.Fatalf("Mumbai work = %+v, want only the scheduled check of the regular address", publicWork)
+	}
+
+	// A different probe cannot finish the request, even with its ID.
+	call(t, h, "POST", api.PathLocalResult, publicKey, api.LocalResult{ID: localWork.LocalCheck.ID, Reason: "wrong probe"}, nil)
+	if body := b.get(path).Body.String(); !strings.Contains(body, "Waiting for <strong>Office</strong>") {
+		t.Fatal("another probe finished the local check")
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	client := probe.NewClient(httpServer.URL, localKey, httpServer.Client())
+	agent := probe.NewAgent(client, httpServer.Client(), []string{"127.0.0.1:1"}, srv.log)
+	go agent.Run(runCtx)
+	select {
+	case <-resultPosted:
+	case <-runCtx.Done():
+		t.Fatal("the Office probe did not report a result")
+	}
+	if body := b.get(path).Body.String(); !strings.Contains(body, "HTTP 204") || !strings.Contains(body, "<strong>Passed</strong>") {
+		t.Error("the selected probe's result is missing from the monitor page")
 	}
 }
 

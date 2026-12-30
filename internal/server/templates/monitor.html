@@ -21,19 +21,39 @@
 {{if not $m.CertExpires.IsZero}}<p>TLS certificate expires {{when $m.CertExpires}}.</p>{{end}}
 
 {{if $m.LocalTarget}}
-<h2>Local check</h2>
+<h2 id="local">Local check</h2>
 <p>Alternate target <code>{{$m.LocalTarget}}</code></p>
 {{if and .User.CanEdit (not $m.Paused)}}
-  {{if .Data.LocalAllowed}}
-  <form method="post" action="/monitors/{{$m.ID}}/local"><button>Local</button></form>
-  {{else}}<p class="muted">The server operator must allow this address for Local checks.</p>{{end}}
+  {{if .Data.LocalProbes}}
+  <form method="post" action="/monitors/{{$m.ID}}/local">
+    <label for="local_probe">Probe</label>
+    <select id="local_probe" name="region" required>
+      <option value="">Choose a probe</option>
+      {{$last := .Data.LocalCheck}}
+      {{range .Data.LocalProbes}}
+      <option value="{{.ID}}" {{if and $last (eq $last.RegionID .ID)}}selected{{end}}>{{.Name}}</option>
+      {{end}}
+    </select>
+    <button>Local</button>
+  </form>
+  {{else}}<p class="muted">Approve a probe on the <a href="/regions">Regions</a> page to run a Local check.</p>{{end}}
 {{end}}
-{{with .Data.LocalResult}}
+{{with .Data.LocalCheck}}
+{{if .FinishedAt.IsZero}}
+  {{if $.Data.LocalExpired}}
+  <p>No result received from <strong>{{$.Data.LocalProbe}}</strong>.</p>
+  {{else}}
+  <p>Waiting for <strong>{{$.Data.LocalProbe}}</strong>.</p>
+  <form method="get" action="/monitors/{{$m.ID}}#local"><button>Refresh result</button></form>
+  {{end}}
+{{else}}
 <p><strong>{{if .Unsupported}}Unavailable{{else if .Healthy}}Passed{{else}}Failed{{end}}</strong>
+  · {{$.Data.LocalProbe}} · {{when .FinishedAt}}
   {{if .StatusCode}} · HTTP {{.StatusCode}}{{end}}
   {{if .Latency}} · {{.Latency}}{{end}}
-  {{if .Err}} · {{.Err}}{{else if .Reason}} · {{.Reason}}{{end}}
+  {{if .Reason}} · {{.Reason}}{{end}}
 </p>
+{{end}}
 {{end}}
 {{end}}
 

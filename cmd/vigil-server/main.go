@@ -31,11 +31,6 @@ func run() error {
 	dbPath := flag.String("db", "vigil.db", "path of the SQLite database file")
 	baseURL := flag.String("base-url", "http://localhost:8080", "address users open the portal at (used in emailed links)")
 	heartbeatURL := flag.String("heartbeat-url", "", "URL fetched every minute to prove the server is alive (e.g. a healthchecks.io check)")
-	var localTargets []string
-	flag.Func("local-target", "allow this exact address for Local checks (repeat for more addresses)", func(target string) error {
-		localTargets = append(localTargets, target)
-		return nil
-	})
 	smtpHost := flag.String("smtp-host", "", "SMTP server for email; empty logs emails instead")
 	smtpPort := flag.String("smtp-port", "587", "SMTP server port")
 	smtpUser := flag.String("smtp-user", "", "SMTP user name (password: VIGIL_SMTP_PASSWORD)")
@@ -73,7 +68,6 @@ func run() error {
 		Log:          log,
 		BaseURL:      *baseURL,
 		HeartbeatURL: *heartbeatURL,
-		LocalTargets: localTargets,
 	})
 	if err != nil {
 		return err

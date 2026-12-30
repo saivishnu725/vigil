@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -170,8 +171,10 @@ type monitorPage struct {
 	Uptime       uptimeSummary
 	Chart        latencyChart
 	Windows      []string // response time chart windows to choose from
-	LocalAllowed bool
-	LocalResult  *check.Result
+	LocalProbes  []store.Region
+	LocalCheck   *store.LocalCheck
+	LocalProbe   string
+	LocalExpired bool
 }
 
 func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user store.User) {
@@ -179,25 +182,6 @@ func (s *Server) handleMonitorShow(w http.ResponseWriter, r *http.Request, user 
 	if !ok {
 		return
 	}
-	s.showMonitor(w, r, user, m, nil)
-}
-
-func (s *Server) handleMonitorLocal(w http.ResponseWriter, r *http.Request, user store.User) {
-	m, ok := s.loadMonitor(w, r, user)
-	if !ok {
-		return
-	}
-	if m.LocalTarget == "" || m.Paused || !slices.Contains(s.localTargets, m.LocalTarget) {
-		s.renderError(w, http.StatusForbidden, user)
-		return
-	}
-	spec := m.Spec()
-	spec.Target = m.LocalTarget
-	result := check.Run(r.Context(), s.localClient, spec)
-	s.showMonitor(w, r, user, m, &result)
-}
-
-func (s *Server) showMonitor(w http.ResponseWriter, r *http.Request, user store.User, m store.Monitor, localResult *check.Result) {
 	ctx := r.Context()
 
 	allRegions, err := s.store.Regions(ctx, user.OrgID)
@@ -253,17 +237,49 @@ func (s *Server) showMonitor(w http.ResponseWriter, r *http.Request, user store.
 	}
 
 	data := monitorPage{
-		Chart:        buildLatencyChart(points, regionsByID, now, window, step, m.Interval),
-		Monitor:      m,
-		Regions:      regions,
-		Abstaining:   abstaining,
-		Channels:     channels,
-		Incidents:    incidents,
-		Uptime:       s.uptimeSummaryFor(ctx, m.ID),
-		LocalAllowed: slices.Contains(s.localTargets, m.LocalTarget),
-		LocalResult:  localResult,
+		Chart:      buildLatencyChart(points, regionsByID, now, window, step, m.Interval),
+		Monitor:    m,
+		Regions:    regions,
+		Abstaining: abstaining,
+		Channels:   channels,
+		Incidents:  incidents,
+		Uptime:     s.uptimeSummaryFor(ctx, m.ID),
+	}
+	if m.LocalTarget != "" {
+		for _, region := range allRegions {
+			if region.Status == store.RegionActive {
+				data.LocalProbes = append(data.LocalProbes, region)
+			}
+		}
+		local, err := s.store.LocalCheck(ctx, m.ID)
+		if err == nil {
+			probe := regionsByID[local.RegionID]
+			data.LocalCheck = &local
+			data.LocalProbe = probe.Name
+			data.LocalExpired = now.Sub(local.RequestedAt) >= store.LocalCheckWait || probe.Status == store.RegionRetired
+		} else if !errors.Is(err, store.ErrNotFound) {
+			s.internalError(w, user, err)
+			return
+		}
 	}
 	s.render(w, "monitor", s.pageFor(r, user, m.Name, data))
+}
+
+func (s *Server) handleMonitorLocal(w http.ResponseWriter, r *http.Request, user store.User) {
+	m, ok := s.loadMonitor(w, r, user)
+	if !ok {
+		return
+	}
+	regionID, err := strconv.ParseInt(r.FormValue("region"), 10, 64)
+	if err != nil {
+		s.renderError(w, http.StatusBadRequest, user)
+		return
+	}
+	if err := s.store.QueueLocalCheck(r.Context(), user.OrgID, m.ID, regionID, time.Now()); err != nil {
+		s.notFoundOr(w, user, err)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/monitors/%d#local", m.ID), http.StatusSeeOther)
 }
 
 func (s *Server) handleMonitorEdit(w http.ResponseWriter, r *http.Request, user store.User) {
