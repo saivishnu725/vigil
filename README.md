@@ -84,23 +84,14 @@ or `CAP_NET_RAW`. A probe that can do neither (e.g. on Heroku) logs a
 warning once and abstains from ping monitors instead of voting them down;
 the **Regions** page lists it under "Can't run".
 
-## Local checks
+## Probe targets
 
-Add a **Local target** when creating or editing a monitor. It uses the same
-format as the regular target. For a web check, enter the full alternate URL,
-such as `http://192.168.1.20/health`.
-
-Open the monitor as an owner or editor, choose an approved **Probe**, and
-click **Local**. Use a probe that can reach the alternate address. The
-probe picks up the request during its next sync (usually within 30 seconds).
-Click **Refresh result** to see its response. Upgrade both the server and
-the probe to use this feature.
-
-The selected probe uses the monitor's usual timeout and health rules.
-An HTTP check reports the response from the alternate address directly,
-including any redirect status. A passing check against the origin while
-the public address is failing can help narrow the problem to DNS or
-another part of the public route. Local results are for diagnosis.
+When creating or editing a monitor, you can enter an **Alternate target**
+in the same format as the regular target. Under **Regions**, set each
+probe's mode. **Remote** uses the regular target and is the default.
+**Local** uses the alternate target on the same schedule and with the
+same health rules and voting as any other probe. Select **Remote** again
+to switch that probe back to the regular target.
 
 ## Accounts and teams
 
