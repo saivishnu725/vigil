@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/saivishnu725/vigil/internal/store"
@@ -12,7 +13,18 @@ const statusPageIncidentWindow = 30 * day
 
 // statusPageRoutes adds the public status page. It needs no login.
 func (s *Server) statusPageRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /status/{slug}", s.handleStatusPage)
+	mux.HandleFunc("GET /status/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		s.handleStatusPage(w, r, false)
+	})
+	mux.HandleFunc("GET /status/{slug}/json", func(w http.ResponseWriter, r *http.Request) {
+		s.handleStatusPage(w, r, true)
+	})
+}
+
+type publicMonitorState struct {
+	Name  string `json:"name"`
+	Group string `json:"group"`
+	State string `json:"state"`
 }
 
 // publicMonitor is one monitor as the public sees it: no addresses or
@@ -33,7 +45,7 @@ type statusPageData struct {
 	GeneratedAt time.Time
 }
 
-func (s *Server) handleStatusPage(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleStatusPage(w http.ResponseWriter, r *http.Request, asJSON bool) {
 	ctx := r.Context()
 	org, err := s.store.OrgBySlug(ctx, r.PathValue("slug"))
 	if err != nil {
@@ -46,12 +58,24 @@ func (s *Server) handleStatusPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	monitors = slices.DeleteFunc(monitors, func(m store.Monitor) bool {
+		return !m.Public || m.Paused
+	})
+	if asJSON {
+		states := make([]publicMonitorState, 0, len(monitors))
+		for _, m := range monitors {
+			states = append(states, publicMonitorState{Name: m.Name, Group: m.Group, State: m.State})
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, struct {
+			Monitors []publicMonitorState `json:"monitors"`
+		}{Monitors: states})
+		return
+	}
+
 	data := statusPageData{OrgName: org.Name, AllUp: true, GeneratedAt: time.Now()}
 	public := make(map[int64]bool)
 	for _, m := range monitors {
-		if !m.Public || m.Paused {
-			continue
-		}
 		public[m.ID] = true
 		data.Monitors = append(data.Monitors, publicMonitor{
 			Name:   m.Name,
